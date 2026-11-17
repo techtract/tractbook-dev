@@ -157,7 +157,7 @@ export default function OCRInsights() {
   }, [loading, scannedCount, cleanPct, reviewPct, flaggedPct, monthFlaggedCounts.join(",")])
 
   return (
-    <div className="min-h-screen flex flex-col px-6 py-6 max-w-sm mx-auto">
+    <div className="min-h-screen flex flex-col px-6 py-6 max-w-sm tb-wide mx-auto">
       <AppHeader />
 
       <div className="flex gap-1 mb-4 border-b border-gray-200 overflow-x-auto">

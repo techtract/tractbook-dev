@@ -118,6 +118,8 @@ h1, h2, h3 {
   }
   /* Left menu: night blue to brand blue, with a touch of brand green at the foot */
   .tb-sidebar {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
     background: linear-gradient(175deg, #00041f 0%, #06218a 32%, #0d44da 68%, #1f6a52 112%);
   }
   .app-main .h-screen {

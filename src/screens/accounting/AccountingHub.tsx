@@ -13,9 +13,9 @@ interface Step {
 const STEPS: Step[] = [
   { title: "Banking", detail: "The accounts you have connected", path: "/banking" },
   { title: "Transactions", detail: "Money in and out, ready to match or categorize", path: "/banking/transactions" },
-  { title: "Chart of accounts", detail: "The list of accounts every transaction is sorted into", path: "/coming-soon/chart-of-accounts", soon: true },
-  { title: "Journal entries", detail: "Each money event written as debits and credits", path: "/coming-soon/journal-entries", soon: true },
-  { title: "General ledger", detail: "Every entry, grouped by account with a running balance", path: "/coming-soon/general-ledger", soon: true },
+  { title: "Chart of accounts", detail: "The list of accounts every transaction is sorted into", path: "/accounting/chart-of-accounts" },
+  { title: "Journal entries", detail: "Each money event written as debits and credits", path: "/accounting/journal-entries" },
+  { title: "General ledger", detail: "Every entry, grouped by account with a running balance", path: "/accounting/general-ledger" },
   { title: "Reports", detail: "Profit and loss, balance sheet, and tax summaries", path: "/coming-soon/reports", soon: true },
 ]
 
