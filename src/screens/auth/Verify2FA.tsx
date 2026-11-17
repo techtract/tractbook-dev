@@ -67,15 +67,15 @@ export default function Verify2FA() {
 
   if (!ready) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="tb-auth min-h-screen flex items-center justify-center">
         <p className="text-body text-sm">Loading...</p>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
-      <Wordmark variant="dark" className="mb-10" />
+    <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
+      <Wordmark variant="light" className="mb-10" />
       <h1 className="text-2xl mb-1">Two-step verification</h1>
       <p className="text-body text-sm mb-6">Open your authenticator app and enter the 6-digit code for Tractbook.</p>
       <form onSubmit={handleSubmit}>

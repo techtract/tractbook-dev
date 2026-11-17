@@ -24,7 +24,7 @@ export default function Industry() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
+    <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
       <StepProgress current={4} total={6} />
       <h1 className="text-2xl font-bold mb-1">What industry are you in?</h1>
       <p className="text-gray-500 text-sm mb-4">

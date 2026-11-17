@@ -53,7 +53,7 @@ export default function BusinessInfo() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
+    <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
       <StepProgress current={2} total={6} />
       <h1 className="text-2xl font-bold mb-1">About you and your business</h1>
       <p className="text-gray-500 text-sm mb-6">A few basics so we can set things up for you.</p>

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 import BottomNav from "../../components/BottomNav"
-import { useReadOnly } from "../../hooks/useReadOnly"
+import { PAGE_SIZE, Pager, ROW, TABLE_WRAP, TD, TH, paginate } from "../../components/ui/TableBits"
 
 interface Customer {
   id: string
@@ -14,9 +14,9 @@ interface Customer {
 
 export default function CustomersList() {
   const navigate = useNavigate()
-  const readOnly = useReadOnly()
   const [customers, setCustomers] = useState<Customer[]>([])
   const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
 
@@ -70,7 +70,7 @@ export default function CustomersList() {
   )
 
   return (
-    <div className="h-screen glass-screen flex flex-col max-w-sm mx-auto overflow-hidden">
+    <div className="h-screen glass-screen flex flex-col max-w-sm tb-wide mx-auto overflow-hidden">
       <div className="flex-1 overflow-y-auto px-6 pt-6 pb-28">
       <AppHeader />
 
@@ -98,30 +98,32 @@ export default function CustomersList() {
         </button>
       </div>
 
-      <div className="flex gap-2 mb-4">
+      <div className="md:flex md:items-center md:justify-between md:gap-4 md:mb-5">
+      <div className="flex gap-2 mb-4 md:mb-0 md:flex-1 md:max-w-md">
         <input
           type="text"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); setPage(0) }}
           placeholder="Search customers..."
           className="flex-1 border border-gray-300 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-blue-600"
         />
       </div>
 
-      {!readOnly && <div className="flex gap-2 mb-5">
+      <div className="flex gap-2 mb-5 md:mb-0">
         <button
           onClick={() => navigate("/coming-soon/import-customers")}
-          className="flex-1 btn-glass btn-glass-secondary min-h-11"
+          className="flex-1 btn-glass btn-glass-secondary min-h-11 md:flex-none md:px-6 md:bg-white md:border-gray-200"
         >
           Import CSV
         </button>
         <button
           onClick={() => navigate("/customers/new")}
-          className="flex-1 btn-glass btn-glass-primary min-h-11"
+          className="flex-1 btn-glass btn-glass-primary min-h-11 md:flex-none md:px-6"
         >
           + Add customer
         </button>
-      </div>}
+      </div>
+      </div>
 
       {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
 
@@ -139,7 +141,31 @@ export default function CustomersList() {
           )}
         </div>
       ) : (
-        <div className="space-y-2">
+        <>
+        <div className={TABLE_WRAP}>
+          <table className="w-full">
+            <thead>
+              <tr>
+                <th className={TH}>Name</th>
+                <th className={TH}>Email</th>
+                <th className={TH}>Phone</th>
+                <th className={`${TH} text-right`}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginate(filtered, page, PAGE_SIZE).map((c) => (
+                <tr key={c.id} onClick={() => navigate(`/customers/${c.id}`)} className={ROW}>
+                  <td className={`${TD} font-semibold`}>{c.name}</td>
+                  <td className={`${TD} text-gray-600`}>{c.email || "-"}</td>
+                  <td className={`${TD} text-gray-600 whitespace-nowrap`}>{c.phone || "-"}</td>
+                  <td className={`${TD} text-right`}><span className="text-[13px] font-semibold text-blue-700">View / Edit</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pager page={page} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} />
+        <div className="space-y-2 md:hidden">
           {filtered.map((c) => (
             <div
               key={c.id}
@@ -151,6 +177,7 @@ export default function CustomersList() {
             </div>
           ))}
         </div>
+        </>
       )}
       </div>
       <BottomNav active="sales" />

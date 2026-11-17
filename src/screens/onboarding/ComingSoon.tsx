@@ -4,6 +4,7 @@ const FEATURE_LABELS: Record<string, string> = {
   sales: "Sales",
   accounting: "Accounting",
   payments: "Payments",
+  agents: "Agents",
 }
 
 export default function ComingSoon() {

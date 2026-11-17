@@ -81,7 +81,7 @@ export default function SignUp() {
 
   if (verificationSent) {
     return (
-      <div className="min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto text-center">
+      <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto text-center">
         <div className="text-3xl mb-4">📧</div>
         <h1 className="text-2xl font-bold mb-2">Verify your email</h1>
         <p className="text-gray-500 text-sm mb-8">
@@ -99,8 +99,8 @@ export default function SignUp() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
-      <Wordmark variant="dark" className="mb-10" />
+    <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
+      <Wordmark variant="light" className="mb-10" />
       <h1 className="text-2xl font-bold mb-1">Financial clarity starts here</h1>
       <p className="text-gray-500 text-sm mb-8">
         Tractbook helps freelancers, consultants, and small businesses around the world simplify their finances

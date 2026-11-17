@@ -1,4 +1,4 @@
-﻿import { useEffect } from "react"
+import { useEffect } from "react"
 import { useNavigate, useLocation } from "react-router-dom"
 
 export default function Loading() {
@@ -15,7 +15,7 @@ export default function Loading() {
   }, [navigate, nextPath])
 
   return (
-    <div className="min-h-screen flex items-center justify-center">
+    <div className="tb-auth min-h-screen flex items-center justify-center">
       <div className="w-10 h-10 border-4 border-gray-200 border-t-blue-600 rounded-full animate-spin" />
     </div>
   )

@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom"
-import DesktopShell from "../../components/desktop/DesktopShell"
+import BottomNav from "../../components/BottomNav"
 
 interface Step {
   title: string
@@ -23,8 +23,8 @@ export default function AccountingHub() {
   const navigate = useNavigate()
 
   return (
-    <DesktopShell>
-      <div className="max-w-5xl">
+    <div className="h-screen glass-screen flex flex-col overflow-hidden md:h-auto md:overflow-visible">
+      <div className="flex-1 overflow-y-auto px-6 pt-6 pb-28 md:p-0 md:overflow-visible max-w-5xl w-full">
         <h1 className="text-[26px] mb-1">Accounting</h1>
         <p className="text-[14px] text-gray-500 mb-6">
           From the bank to your reports. Tractbook prepares the entries, and you approve them.
@@ -36,13 +36,13 @@ export default function AccountingHub() {
               key={s.title}
               type="button"
               onClick={() => navigate(s.path)}
-              className="text-left rounded-2xl border border-[#e5e7eb] bg-white p-5 flex flex-col gap-3 min-h-[132px] hover:border-brand-blue/50 transition-colors"
+              className="text-left rounded-2xl border border-[#e2e2e2] bg-white p-5 flex flex-col gap-3 min-h-[132px] hover:border-brand-blue/50 transition-colors"
             >
               <div className="flex items-center justify-between">
                 <span className="w-8 h-8 rounded-full bg-brand-blue/10 text-brand-blue text-[14px] font-semibold flex items-center justify-center">
                   {i + 1}
                 </span>
-                {s.soon && <span className="text-[11px] font-semibold text-[#5B6472] bg-[#ECEEF1] rounded-full px-2 py-1">Soon</span>}
+                {s.soon && <span className="text-[11px] font-semibold text-[#545454] bg-[#ECEEF1] rounded-full px-2 py-1">Soon</span>}
               </div>
               <div>
                 <div className="text-[16px] font-semibold">{s.title}</div>
@@ -52,6 +52,7 @@ export default function AccountingHub() {
           ))}
         </div>
       </div>
-    </DesktopShell>
+      <BottomNav active="accounting" />
+    </div>
   )
 }

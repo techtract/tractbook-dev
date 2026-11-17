@@ -73,7 +73,7 @@ export default function BottomNav({ active }: BottomNavProps) {
 
   // Floats over the bottom of the scrolling page: 68px tall + 12px margin, pulled up by 80px so it takes no layout space.
   return (
-    <nav aria-label="Main" className="glass-bar relative z-30 shrink-0 mx-3 mb-3 -mt-[80px] h-[68px] rounded-[28px] flex justify-around items-center px-1">
+    <nav aria-label="Main" className="glass-bar md:hidden relative z-30 shrink-0 mx-3 mb-3 -mt-[80px] h-[68px] rounded-[28px] flex justify-around items-center px-1">
       {items.map((item) => {
         const isActive = active === item.key
         return (

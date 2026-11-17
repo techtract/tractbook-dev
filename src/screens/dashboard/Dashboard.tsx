@@ -128,12 +128,12 @@ export default function Dashboard() {
   const unpaidPct = totalInvoices > 0 ? (unpaidCount / totalInvoices) * 100 : 0
 
   return (
-    <div className="h-screen glass-screen flex flex-col max-w-sm mx-auto overflow-hidden">
+    <div className="h-screen glass-screen flex flex-col max-w-sm tb-wide mx-auto overflow-hidden">
       <div className="flex-1 overflow-y-auto px-5 pt-6 pb-28">
         <AppHeader />
 
         {/* Greeting */}
-        <h1 className="text-2xl font-bold mb-1">
+        <h1 className="text-2xl font-bold mb-1 md:text-[30px]">
           {greeting}{fullName ? `, ${fullName.split(" ")[0]}` : ""}!
         </h1>
         <p className="text-body text-sm mb-6">{subtext}</p>
@@ -143,7 +143,7 @@ export default function Dashboard() {
           <button
             type="button"
             onClick={() => navigate(setup.next!.path)}
-            className="w-full bg-[#fff4e8] border border-[#f6dfc4] rounded-2xl p-4 mb-6 text-left"
+            className="w-full bg-[#fff4e8] border border-[#f6dfc4] rounded-2xl p-4 mb-6 text-left md:p-5"
           >
             <div className="flex items-center justify-between mb-3">
               <div>
@@ -168,7 +168,7 @@ export default function Dashboard() {
         )}
 
         {/* Action buttons */}
-        <div className="grid grid-cols-2 gap-3 mb-8">
+        <div className="grid grid-cols-2 gap-3 mb-8 md:max-w-2xl md:gap-4">
           <button
             onClick={() => navigate("/estimates")}
             className="bg-[#eef3ff] rounded-2xl py-5 flex flex-col items-center gap-2"
@@ -187,20 +187,29 @@ export default function Dashboard() {
 
         {/* Business at a glance */}
         <h2 className="text-lg mb-3">Business at a glance</h2>
-        <div className="grid grid-cols-2 gap-3 mb-8">
-          <div className="border border-border rounded-2xl p-4">
+        <div className="grid grid-cols-2 gap-3 mb-8 md:grid-cols-4 md:gap-4">
+          <div className="border border-border rounded-2xl p-4 md:bg-white">
             <span className="text-brand-blue"><Svg><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16" /></Svg></span>
             <p className="text-sm text-body mt-3">Documents scanned</p>
             <p className="text-lg font-bold text-gray-900">{scannedCount}</p>
           </div>
-          <div className="border border-border rounded-2xl p-4">
+          <div className="border border-border rounded-2xl p-4 md:bg-white">
             <span className="text-brand-blue"><Svg><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></Svg></span>
             <p className="text-sm text-body mt-3">Total invoices</p>
             <p className="text-lg font-bold text-gray-900">{totalInvoices}</p>
           </div>
+          <div className="hidden md:block border border-border border-t-4 border-t-brand-success rounded-2xl p-4 bg-white">
+            <p className="text-sm text-body">Paid invoices</p>
+            <p className="text-2xl font-bold text-gray-900 mt-3">{paidCount}</p>
+          </div>
+          <div className="hidden md:block border border-border border-t-4 border-t-[#bb433e] rounded-2xl p-4 bg-white">
+            <p className="text-sm text-body">Overdue invoices</p>
+            <p className="text-2xl font-bold text-gray-900 mt-3">{overdueCount}</p>
+          </div>
         </div>
 
         {/* Invoice payment status */}
+        <div className="md:max-w-3xl md:bg-white md:border md:border-border md:rounded-2xl md:p-6">
         <h2 className="text-lg mb-1">Invoice status</h2>
         <p className="text-sm text-body mb-3">Paid vs. unpaid invoices.</p>
         {totalInvoices === 0 ? (
@@ -247,6 +256,8 @@ export default function Dashboard() {
             )}
           </div>
         )}
+
+        </div>
 
         {/* Profit & loss is hidden until the real chart is built (it was only a legend with no data) */}
       </div>

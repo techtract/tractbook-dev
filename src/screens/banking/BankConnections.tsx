@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom"
 import { usePlaidLink, type PlaidLinkOnSuccessMetadata } from "react-plaid-link"
 import { supabase } from "../../lib/supabase"
 import { useAccount } from "../../hooks/useAccount"
-import DesktopShell from "../../components/desktop/DesktopShell"
 
 interface BankConnection {
   id: string
@@ -150,8 +149,11 @@ export default function BankConnections() {
   }
 
   return (
-    <DesktopShell>
+    <div className="px-6 py-6 md:p-0">
       <div className="max-w-4xl">
+        <button type="button" onClick={() => navigate("/accounting")} aria-label="Back" className="md:hidden w-10 h-10 -ml-2 mb-2 flex items-center justify-center">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+        </button>
         <div className="flex items-start justify-between gap-4 mb-6">
           <div>
             <h1 className="text-[26px] mb-1">Banking</h1>
@@ -162,7 +164,7 @@ export default function BankConnections() {
               <button
                 type="button"
                 onClick={() => navigate("/banking/transactions")}
-                className="h-11 px-5 rounded-full border border-[#d1d5db] bg-white text-[14px] font-semibold"
+                className="h-11 px-5 rounded-full border border-[#cfcfcf] bg-white text-[14px] font-semibold"
               >
                 View transactions
               </button>
@@ -188,7 +190,7 @@ export default function BankConnections() {
         {loadingList ? (
           <p className="text-sm text-gray-500">Loading...</p>
         ) : connections.length === 0 ? (
-          <div className="rounded-2xl border border-[#e5e7eb] bg-white py-16 px-6 text-center">
+          <div className="rounded-2xl border border-[#e2e2e2] bg-white py-16 px-6 text-center">
             <h2 className="text-xl mb-2">Connect your bank</h2>
             <p className="text-gray-500 text-sm max-w-md mx-auto">
               Link a business account so Tractbook can see deposits and match them to your invoices.
@@ -199,16 +201,16 @@ export default function BankConnections() {
             {connections.map((c) => {
               const accts = accounts.filter((a) => a.connection_id === c.id)
               return (
-                <div key={c.id} className="rounded-2xl border border-[#e5e7eb] bg-white overflow-hidden">
+                <div key={c.id} className="rounded-2xl border border-[#e2e2e2] bg-white overflow-hidden">
                   <div className="px-5 py-4 flex items-center justify-between">
                     <span className="text-[16px] font-semibold">{c.institution_name || "Bank"}</span>
-                    <span className={`text-xs font-semibold ${c.status === "active" ? "text-[#3f9142]" : "text-red-600"}`}>
+                    <span className={`text-xs font-semibold ${c.status === "active" ? "text-[#2e7053]" : "text-red-600"}`}>
                       {STATUS_LABEL[c.status] || c.status}
                     </span>
                   </div>
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="bg-[#F7F8FA] text-left text-xs font-semibold text-[#5B6472]">
+                      <tr className="bg-[#f7f7f7] text-left text-xs font-semibold text-[#545454]">
                         <th className="px-5 py-2.5">Account</th>
                         <th className="px-5 py-2.5">Type</th>
                         <th className="px-5 py-2.5 text-right">Balance</th>
@@ -216,12 +218,12 @@ export default function BankConnections() {
                     </thead>
                     <tbody>
                       {accts.map((a) => (
-                        <tr key={a.id} className="border-t border-[#E5E7EB]">
+                        <tr key={a.id} className="border-t border-[#e2e2e2]">
                           <td className="px-5 py-3">
                             <div className="font-medium">{a.name || "Account"}</div>
                             {a.mask && <div className="text-xs text-gray-500">ending {a.mask}</div>}
                           </td>
-                          <td className="px-5 py-3 text-[#5B6472]">{a.subtype || "-"}</td>
+                          <td className="px-5 py-3 text-[#545454]">{a.subtype || "-"}</td>
                           <td className="px-5 py-3 text-right font-semibold">{money(a.current_balance, a.currency)}</td>
                         </tr>
                       ))}
@@ -233,6 +235,6 @@ export default function BankConnections() {
           </div>
         )}
       </div>
-    </DesktopShell>
+    </div>
   )
 }

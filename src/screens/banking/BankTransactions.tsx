@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { supabase } from "../../lib/supabase"
 import { useAccount } from "../../hooks/useAccount"
-import DesktopShell from "../../components/desktop/DesktopShell"
+import { useNavigate } from "react-router-dom"
 
 interface BankAccount {
   id: string
@@ -48,6 +48,7 @@ function dateLabel(iso: string) {
 }
 
 export default function BankTransactions() {
+  const navigate = useNavigate()
   const acct = useAccount()
   const businessId = acct.businessId
 
@@ -145,8 +146,11 @@ export default function BankTransactions() {
   ]
 
   return (
-    <DesktopShell>
+    <div className="px-6 py-6 md:p-0">
       <div className="max-w-7xl">
+        <button type="button" onClick={() => navigate("/accounting")} aria-label="Back" className="md:hidden w-10 h-10 -ml-2 mb-2 flex items-center justify-center">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+        </button>
       <div className="flex items-center justify-between mb-5">
         <div>
           <h1 className="text-[26px]">Transactions</h1>
@@ -217,10 +221,10 @@ export default function BankTransactions() {
             : "No transactions match these filters."}
         </div>
       ) : (
-        <div className="rounded-2xl border border-[#E5E7EB] overflow-x-auto">
+        <div className="rounded-2xl border border-[#e2e2e2] overflow-x-auto">
           <table className="w-full text-sm min-w-[720px]">
             <thead>
-              <tr className="bg-[#F7F8FA] text-left text-xs font-semibold text-[#5B6472]">
+              <tr className="bg-[#f7f7f7] text-left text-xs font-semibold text-[#545454]">
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3">Description</th>
                 <th className="px-4 py-3">Account</th>
@@ -231,13 +235,13 @@ export default function BankTransactions() {
             </thead>
             <tbody>
               {visible.map((r) => (
-                <tr key={r.id} className="border-t border-[#E5E7EB]">
+                <tr key={r.id} className="border-t border-[#e2e2e2]">
                   <td className="px-4 py-3 whitespace-nowrap">{dateLabel(r.posted_date)}</td>
                   <td className="px-4 py-3">
                     <div className="font-medium">{r.merchant_name || r.name || "Transaction"}</div>
                     {r.pending && <div className="text-xs text-[#8A4B08]">Pending</div>}
                   </td>
-                  <td className="px-4 py-3 text-[#5B6472]">{accountName.get(r.bank_account_id) || "-"}</td>
+                  <td className="px-4 py-3 text-[#545454]">{accountName.get(r.bank_account_id) || "-"}</td>
                   <td className="px-4 py-3 text-right font-semibold text-[#1B6B2F]">
                     {r.amount > 0 ? money(r.amount, r.currency) : ""}
                   </td>
@@ -256,6 +260,6 @@ export default function BankTransactions() {
         </div>
       )}
       </div>
-    </DesktopShell>
+    </div>
   )
 }
