@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 import BottomNav from "../../components/BottomNav"
+import { PAGE_SIZE, Pager, ROW, ScorePill, StatusPill, TABLE_WRAP, TD, TH, paginate } from "../../components/ui/TableBits"
 
 interface ExpenseRow {
   id: string
@@ -25,6 +26,7 @@ export default function OCRDocuments() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>("all")
+  const [page, setPage] = useState(0)
 
   useEffect(() => {
     loadExpenses()
@@ -103,7 +105,7 @@ export default function OCRDocuments() {
   const needsReviewCount = expenses.filter((e) => e.is_flagged || !e.category_name).length
 
   return (
-    <div className="h-screen glass-screen flex flex-col max-w-sm mx-auto overflow-hidden">
+    <div className="h-screen glass-screen flex flex-col max-w-sm tb-wide mx-auto overflow-hidden">
       <div className="flex-1 overflow-y-auto px-6 pt-6 pb-28">
         <AppHeader />
 
@@ -134,28 +136,38 @@ export default function OCRDocuments() {
           </button>
         </div>
 
-        <h2 className="text-xl font-bold mb-1">OCR</h2>
-        <p className="text-xs text-gray-500 mb-3">Scanned receipts and bills</p>
-
-        <div className="flex gap-2 overflow-x-auto mb-4 pb-1">
+        <div className="md:flex md:items-end md:justify-between md:mb-5">
+          <div>
+            <h2 className="text-xl font-bold mb-1 md:text-[26px]">OCR</h2>
+            <p className="text-xs text-gray-500 mb-3 md:text-[14px] md:mb-0">Scanned receipts and bills</p>
+          </div>
           <button
             onClick={() => navigate("/ocr/scan")}
-            className="shrink-0 w-28 border border-dashed border-gray-300 rounded-xl p-3 flex flex-col items-center justify-center gap-1"
+            className="hidden md:inline-flex btn-glass btn-glass-success"
+          >
+            + Scan receipt
+          </button>
+        </div>
+
+        <div className="flex gap-2 overflow-x-auto mb-4 pb-1 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:mb-6 md:max-w-3xl">
+          <button
+            onClick={() => navigate("/ocr/scan")}
+            className="shrink-0 w-28 border border-dashed border-gray-300 rounded-xl p-3 flex flex-col items-center justify-center gap-1 md:w-auto md:min-h-[96px] md:bg-white"
           >
             <span className="text-blue-700 text-lg font-bold">+</span>
-            <span className="text-[11px] font-semibold text-gray-600 text-center">Scan receipt</span>
+            <span className="text-[11px] font-semibold text-gray-600 text-center md:text-[13px]">Scan receipt</span>
           </button>
-          <div className="shrink-0 w-28 border border-brand-success-line rounded-xl p-3">
-            <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1">This month</p>
-            <p className="text-sm font-bold">
+          <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#52b846] rounded-xl p-3 md:w-auto md:p-4 md:bg-white">
+            <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">This month</p>
+            <p className="text-sm font-bold md:text-[24px]">
               {Object.keys(thisMonthTotals).length === 0
                 ? "$0.00"
                 : Object.entries(thisMonthTotals).map(([cur, amt]) => `${cur} ${amt.toFixed(2)}`).join(" \u00B7 ")}
             </p>
           </div>
-          <div className="shrink-0 w-28 border border-amber-200 rounded-xl p-3">
-            <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1">Needs review</p>
-            <p className="text-sm font-bold">{needsReviewCount}</p>
+          <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#e5a000] rounded-xl p-3 md:w-auto md:p-4 md:bg-white">
+            <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Needs review</p>
+            <p className="text-sm font-bold md:text-[24px]">{needsReviewCount}</p>
           </div>
         </div>
 
@@ -163,7 +175,7 @@ export default function OCRDocuments() {
           {(["all", "needs_review", "categorized"] as Filter[]).map((f) => (
             <button
               key={f}
-              onClick={() => setFilter(f)}
+              onClick={() => { setFilter(f); setPage(0) }}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
                 filter === f
                   ? "bg-gray-900 text-white border-gray-900"
@@ -177,7 +189,7 @@ export default function OCRDocuments() {
 
         <button
           onClick={() => navigate("/ocr/scan")}
-          className="w-full mb-5 btn-glass btn-glass-success min-h-11"
+          className="w-full mb-5 btn-glass btn-glass-success min-h-11 md:hidden"
         >
           + Scan receipt
         </button>
@@ -196,7 +208,45 @@ export default function OCRDocuments() {
             )}
           </div>
         ) : (
-          <div className="space-y-2">
+          <>
+          <div className={TABLE_WRAP}>
+            <table className="w-full">
+              <thead>
+                <tr>
+                  <th className={TH}>Date</th>
+                  <th className={TH}>Vendor</th>
+                  <th className={TH}>Category</th>
+                  <th className={`${TH} text-right`}>Amount</th>
+                  <th className={TH}>Status</th>
+                  <th className={TH}>Confidence</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginate(filtered, page, PAGE_SIZE).map((e) => (
+                  <tr key={e.id} onClick={() => navigate(`/ocr/${e.id}`)} className={ROW}>
+                    <td className={`${TD} whitespace-nowrap`}>{e.document_date || "-"}</td>
+                    <td className={`${TD} font-semibold`}>{e.vendor_display}</td>
+                    <td className={TD}>
+                      {e.category_name ? (
+                        <span className="text-[12px] font-semibold bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full">{e.category_name}</span>
+                      ) : (
+                        <span className="text-gray-400">Not set</span>
+                      )}
+                    </td>
+                    <td className={`${TD} text-right font-semibold whitespace-nowrap`}>{e.currency} ${e.total?.toFixed(2)}</td>
+                    <td className={TD}>
+                      <StatusPill tone={e.is_flagged ? "danger" : e.payment_status === "paid" ? "success" : "neutral"}>
+                        {e.is_flagged ? "Needs review" : e.payment_status === "paid" ? "Paid" : "Unpaid"}
+                      </StatusPill>
+                    </td>
+                    <td className={TD}><ScorePill score={e.confidence_score} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pager page={page} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} />
+          <div className="space-y-2 md:hidden">
             {filtered.map((e) => (
               <div
                 key={e.id}
@@ -221,6 +271,7 @@ export default function OCRDocuments() {
               </div>
             ))}
           </div>
+          </>
         )}
       </div>
       <BottomNav active="ocr" />

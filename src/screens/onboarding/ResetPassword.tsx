@@ -36,7 +36,7 @@ export default function ResetPassword() {
 
   if (success) {
     return (
-      <div className="min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto text-center">
+      <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto text-center">
         <div className="text-3xl mb-4">✅</div>
         <h1 className="text-2xl font-bold mb-2">Password updated</h1>
         <p className="text-gray-500 text-sm">Redirecting you to sign in...</p>
@@ -45,8 +45,8 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
-      <Wordmark variant="dark" className="mb-10" />
+    <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
+      <Wordmark variant="light" className="mb-10" />
       <h1 className="text-2xl font-bold mb-1">Set a new password</h1>
       <p className="text-gray-500 text-sm mb-8">
         Choose a strong password for your Tractbook account.

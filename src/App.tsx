@@ -49,6 +49,14 @@ import PrintEstimate from "./screens/sales/PrintEstimate";
 import RecordPayment from "./screens/sales/RecordPayment";
 import ReceivePayment from "./screens/sales/ReceivePayment";
 import PublicDocument from "./screens/public/PublicDocument";
+import BankConnections from "./screens/banking/BankConnections";
+import BankTransactions from "./screens/banking/BankTransactions";
+import AccountingHub from "./screens/accounting/AccountingHub";
+import ChartOfAccounts from "./screens/accounting/ChartOfAccounts";
+import JournalEntries from "./screens/accounting/JournalEntries";
+import JournalEntryForm from "./screens/accounting/JournalEntryForm";
+import GeneralLedger from "./screens/accounting/GeneralLedger";
+import Reports from "./screens/accounting/Reports";
 
 function App() {
   return (
@@ -112,6 +120,14 @@ function App() {
         <Route path="/ocr/scan" element={<ScanReceipt />} />
         <Route path="/ocr/review" element={<ReviewReceipt />} />
         <Route path="/ocr/:id" element={<OCRDocumentDetail />} />
+        <Route path="/banking" element={<BankConnections />} />
+        <Route path="/banking/transactions" element={<BankTransactions />} />
+        <Route path="/accounting" element={<AccountingHub />} />
+        <Route path="/accounting/chart-of-accounts" element={<ChartOfAccounts />} />
+        <Route path="/accounting/journal-entries" element={<JournalEntries />} />
+        <Route path="/accounting/journal-entries/new" element={<JournalEntryForm />} />
+        <Route path="/accounting/general-ledger" element={<GeneralLedger />} />
+        <Route path="/accounting/reports" element={<Reports />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

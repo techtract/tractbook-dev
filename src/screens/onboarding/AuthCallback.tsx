@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 
@@ -44,7 +44,7 @@ export default function AuthCallback() {
   }, [navigate])
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-6 text-center">
+    <div className="tb-auth min-h-screen flex flex-col items-center justify-center px-6 text-center">
       {error ? (
         <p className="text-red-500 text-sm">{error}</p>
       ) : (

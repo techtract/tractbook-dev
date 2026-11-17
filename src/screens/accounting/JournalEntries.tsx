@@ -1,0 +1,207 @@
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
+import { useNavigate } from "react-router-dom"
+import { supabase } from "../../lib/supabase"
+import { useAccount } from "../../hooks/useAccount"
+import { Pager, StatusPill, TH, TD, paginate, PAGE_SIZE, type Tone } from "../../components/ui/TableBits"
+import { formatMoney, toCents } from "../../lib/ledger"
+
+interface Line {
+  id: string
+  entry_id: string
+  account_id: string
+  debit: number
+  credit: number
+  description: string | null
+  sort_order: number
+}
+
+interface Entry {
+  id: string
+  entry_number: string
+  entry_date: string
+  memo: string | null
+  source: string
+  status: "draft" | "posted" | "void"
+  void_reason: string | null
+}
+
+const STATUS_TONE: Record<Entry["status"], Tone> = { draft: "neutral", posted: "success", void: "danger" }
+const FILTERS: { key: "all" | Entry["status"]; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "draft", label: "Drafts" },
+  { key: "posted", label: "Posted" },
+  { key: "void", label: "Void" },
+]
+
+export default function JournalEntries() {
+  const navigate = useNavigate()
+  const acct = useAccount()
+  const canEdit = ["owner", "admin"].includes(acct.role)
+
+  const [entries, setEntries] = useState<Entry[]>([])
+  const [lines, setLines] = useState<Line[]>([])
+  const [names, setNames] = useState<Record<string, string>>({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [filter, setFilter] = useState<"all" | Entry["status"]>("all")
+  const [page, setPage] = useState(0)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [voiding, setVoiding] = useState<string | null>(null)
+  const [reason, setReason] = useState("")
+
+  const load = useCallback(async () => {
+    if (!acct.businessId) return
+    const [e, l, a] = await Promise.all([
+      supabase.from("journal_entries").select("id, entry_number, entry_date, memo, source, status, void_reason").eq("business_id", acct.businessId).order("entry_date", { ascending: false }).order("entry_number", { ascending: false }),
+      supabase.from("journal_lines").select("id, entry_id, account_id, debit, credit, description, sort_order").eq("business_id", acct.businessId).order("sort_order"),
+      supabase.from("chart_of_accounts").select("id, code, name").eq("business_id", acct.businessId),
+    ])
+    if (e.error || l.error || a.error) setError("Could not load journal entries.")
+    else {
+      setError(null)
+      setEntries((e.data || []) as Entry[])
+      setLines((l.data || []).map((r) => ({ ...(r as Line), debit: Number(r.debit), credit: Number(r.credit) })))
+      setNames(Object.fromEntries((a.data || []).map((r) => [r.id as string, `${r.code} ${r.name}`])))
+    }
+    setLoading(false)
+  }, [acct.businessId])
+
+  useEffect(() => {
+    if (!acct.loading) load()
+  }, [acct.loading, load])
+
+  const totals = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const l of lines) m.set(l.entry_id, (m.get(l.entry_id) || 0) + toCents(l.debit))
+    return m
+  }, [lines])
+
+  const shown = entries.filter((e) => filter === "all" || e.status === filter)
+  const pageRows = paginate(shown, page, PAGE_SIZE)
+
+  async function act(fn: () => PromiseLike<{ error: { message: string } | null }>) {
+    setBusy(true)
+    setError(null)
+    const { error: e } = await fn()
+    setBusy(false)
+    if (e) setError(e.message)
+    else {
+      setVoiding(null)
+      setReason("")
+      await load()
+    }
+  }
+
+  return (
+    <div className="tb-wide px-6 py-6 md:p-0">
+      <div className="max-w-7xl">
+        <button type="button" onClick={() => navigate("/accounting")} aria-label="Back" className="md:hidden w-10 h-10 -ml-2 mb-2 flex items-center justify-center">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+        </button>
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
+          <div>
+            <h1 className="text-[26px]">Journal entries</h1>
+            <p className="text-[14px] text-gray-500">Each money event written as debits and credits. Posted entries never change.</p>
+          </div>
+          {canEdit && (
+            <button type="button" onClick={() => navigate("/accounting/journal-entries/new")} className="h-11 px-5 rounded-full bg-brand-blue text-white text-[14px] font-semibold">
+              New entry
+            </button>
+          )}
+        </div>
+
+        {error && <p role="alert" className="text-sm text-red-600 mb-4">{error}</p>}
+
+        <div className="flex gap-1.5 mb-4">
+          {FILTERS.map((f) => (
+            <button key={f.key} type="button" onClick={() => { setFilter(f.key); setPage(0) }}
+              className={`h-9 px-4 rounded-full text-[13px] font-semibold ${filter === f.key ? "bg-brand-blue text-white" : "bg-white border border-gray-300 text-gray-700"}`}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        {loading || acct.loading ? (
+          <p className="text-sm text-gray-500">Loading...</p>
+        ) : shown.length === 0 ? (
+          <div className="rounded-2xl border border-gray-200 bg-white py-16 px-6 text-center">
+            <h2 className="text-xl mb-2">No journal entries yet</h2>
+            <p className="text-gray-500 text-sm max-w-md mx-auto">Use a journal entry for things that are not an invoice or a bank transaction, such as an owner contribution or a correction.</p>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-gray-200 bg-white overflow-x-auto">
+            <table className="w-full min-w-[640px]">
+              <thead>
+                <tr>
+                  <th className={TH}>Entry</th>
+                  <th className={TH}>Date</th>
+                  <th className={TH}>Memo</th>
+                  <th className={`${TH} text-right`}>Amount</th>
+                  <th className={TH}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((e) => {
+                  const open = openId === e.id
+                  const own = lines.filter((l) => l.entry_id === e.id)
+                  return (
+                    <Fragment key={e.id}>
+                      <tr className="border-t border-gray-200 cursor-pointer hover:bg-blue-50/60" onClick={() => setOpenId(open ? null : e.id)}>
+                        <td className={`${TD} font-semibold`}>{e.entry_number}</td>
+                        <td className={TD}>{e.entry_date}</td>
+                        <td className={`${TD} text-gray-600`}>{e.memo || "-"}</td>
+                        <td className={`${TD} text-right font-semibold`}>{formatMoney(totals.get(e.id) || 0)}</td>
+                        <td className={TD}><StatusPill tone={STATUS_TONE[e.status]}>{e.status[0].toUpperCase() + e.status.slice(1)}</StatusPill></td>
+                      </tr>
+                      {open && (
+                        <tr className="bg-gray-50">
+                          <td colSpan={5} className="px-4 py-4">
+                            <table className="w-full text-[13px] mb-3">
+                              <thead>
+                                <tr className="text-left text-gray-500"><th className="py-1">Account</th><th className="py-1">Note</th><th className="py-1 text-right">Debit</th><th className="py-1 text-right">Credit</th></tr>
+                              </thead>
+                              <tbody>
+                                {own.map((l) => (
+                                  <tr key={l.id} className="border-t border-gray-200">
+                                    <td className="py-1.5">{names[l.account_id] || "Account"}</td>
+                                    <td className="py-1.5 text-gray-500">{l.description || ""}</td>
+                                    <td className="py-1.5 text-right">{l.debit > 0 ? formatMoney(toCents(l.debit)) : ""}</td>
+                                    <td className="py-1.5 text-right">{l.credit > 0 ? formatMoney(toCents(l.credit)) : ""}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                            {e.status === "void" && e.void_reason && <p className="text-[13px] text-red-700 mb-2">Voided: {e.void_reason}</p>}
+                            {canEdit && e.status === "draft" && (
+                              <div className="flex gap-3">
+                                <button type="button" disabled={busy} onClick={() => act(() => supabase.rpc("post_journal_entry", { p_entry_id: e.id }))} className="h-10 px-5 rounded-full bg-brand-blue text-white text-[13px] font-semibold disabled:opacity-50">Post entry</button>
+                                <button type="button" disabled={busy} onClick={() => act(() => supabase.rpc("delete_draft_journal_entry", { p_entry_id: e.id }))} className="h-10 px-5 rounded-full border border-gray-300 text-[13px] font-semibold disabled:opacity-50">Delete draft</button>
+                              </div>
+                            )}
+                            {canEdit && e.status === "posted" && (
+                              voiding === e.id ? (
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <input value={reason} onChange={(x) => setReason(x.target.value)} placeholder="Why is it being voided?" aria-label="Reason for voiding" className="h-10 w-72 rounded-xl border border-gray-300 px-3 text-[13px]" />
+                                  <button type="button" disabled={busy || !reason.trim()} onClick={() => act(() => supabase.rpc("void_journal_entry", { p_entry_id: e.id, p_reason: reason }))} className="h-10 px-5 rounded-full bg-[#bb433e] text-white text-[13px] font-semibold disabled:opacity-50">Void entry</button>
+                                  <button type="button" onClick={() => setVoiding(null)} className="text-[13px] font-semibold text-gray-600">Cancel</button>
+                                </div>
+                              ) : (
+                                <button type="button" onClick={() => { setVoiding(e.id); setReason("") }} className="h-10 px-5 rounded-full border border-gray-300 text-[13px] font-semibold">Void…</button>
+                              )
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Pager page={page} pageSize={PAGE_SIZE} total={shown.length} onPage={setPage} />
+      </div>
+    </div>
+  )
+}

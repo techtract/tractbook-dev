@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-wordmark: "Roboto Slab", serif;
+  --font-sans: "Segoe UI", "Segoe UI Variable Text", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-wordmark: "Segoe UI", "Segoe UI Variable Text", "Inter", ui-sans-serif, system-ui, sans-serif;
   --color-brand-blue: #0d44da;
   --color-brand-blue-dark: #002df8;
   --color-brand-blue-mid: #124bd1;
@@ -17,6 +17,31 @@
   --color-muted: #9e9e9e;
   --color-border: #e2e2e2;
   --color-border-soft: #b4b4b4;
+
+  /* Tractbook palette applied to Tailwind's own colour names, so every screen picks it up.
+     Blues are the brand blues. Greys are the neutral greys from the Figma designs. */
+  --color-blue-50: #eef2fe;
+  --color-blue-100: #dde6fc;
+  --color-blue-200: #b1bffe;
+  --color-blue-300: #8da3f6;
+  --color-blue-500: #2f61e0;
+  --color-blue-600: #124bd1;
+  --color-blue-700: #0d44da;
+  --color-blue-800: #0a35ad;
+  --color-gray-50: #f7f7f7;
+  --color-gray-100: #f0f0f0;
+  --color-gray-200: #e2e2e2;
+  --color-gray-300: #cfcfcf;
+  --color-gray-400: #969696;
+  --color-gray-500: #757575;
+  --color-gray-600: #545454;
+  --color-gray-700: #3d3d3d;
+  --color-gray-900: #141414;
+  --color-red-500: #e0645f;
+  --color-red-600: #c9504b;
+  --color-red-700: #bb433e;
+  --color-green-600: #3f9a32;
+  --color-green-700: #2e7053;
 }
 
 html,
@@ -38,9 +63,9 @@ body {
 }
 
 h1, h2, h3 {
-  font-family: var(--font-wordmark);
-  font-weight: 800;
-  letter-spacing: -0.01em;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: 0;
 }
 
 .app-shell {
@@ -54,26 +79,58 @@ h1, h2, h3 {
   position: relative;
 }
 
-/* Desktop/web: frame every screen like a real phone instead of a bare narrow column */
+/* Desktop/web, signed-out and onboarding pages: a centred card on a soft background */
 @media (min-width: 768px) {
   body {
     background: #eef1f8;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding: 32px 0;
   }
 
-  #root > div,
-  .max-w-sm {
+  #root > div.max-w-sm {
     background: #fff;
-    min-height: 844px;
-    max-height: 844px;
-    width: 391px;
-    overflow-y: auto;
-    border-radius: 2.5rem;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    width: 100%;
+    max-width: 28rem;
+    min-height: auto;
+    margin: 32px auto;
+    border-radius: 1.5rem;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.18);
     border: 1px solid rgba(0, 0, 0, 0.06);
+  }
+
+  /* Signed-in pages: the app frame supplies the top bar and left menu, so the screen just fills the main area. */
+  .app-frame {
+    background: #f5f7fb;
+  }
+  /* Single-column screens (forms, details, account): one centred white card */
+  .app-main .max-w-sm {
+    max-width: 46rem;
+    margin-inline: auto;
+  }
+  .app-main .max-w-sm:not(.tb-wide) {
+    background: #ffffff;
+    border: 1px solid #e2e2e2;
+    border-radius: 1rem;
+    box-shadow: 0 1px 2px rgba(0, 10, 58, 0.04);
+  }
+  /* Table screens (lists) use the full width of the page */
+  .app-main .max-w-sm.tb-wide {
+    max-width: 82rem;
+    margin-inline: 0;
+  }
+  /* Left menu: night blue to brand blue, with a touch of brand green at the foot */
+  .tb-sidebar {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+    background: linear-gradient(175deg, #00041f 0%, #06218a 32%, #0d44da 68%, #1f6a52 112%);
+  }
+  .app-main .h-screen {
+    height: auto;
+    min-height: 100%;
+  }
+  .app-main .min-h-screen {
+    min-height: 0;
+  }
+  .app-main .glass-screen {
+    background: transparent;
   }
 }
 
@@ -94,8 +151,7 @@ h1, h2, h3 {
 
 /* Soft blue glow at the top and bottom of the screen, so the glass has something to show.
    The #root selector is needed to beat the desktop phone-frame background above. */
-.glass-screen,
-#root > div.glass-screen {
+.glass-screen {
   background:
     radial-gradient(120% 60% at 15% 0%, rgba(13, 68, 218, 0.14), transparent 70%),
     radial-gradient(90% 50% at 100% 4%, rgba(177, 191, 254, 0.45), transparent 70%),
@@ -105,8 +161,7 @@ h1, h2, h3 {
 
 /* Phones: glass screens fill the full width and the visible height (iOS Safari toolbar) */
 @media (max-width: 767px) {
-  .glass-screen,
-  #root > div.glass-screen {
+  .glass-screen {
     max-width: none;
     height: 100vh;
     height: 100dvh;
@@ -207,3 +262,76 @@ button.no-press:active { transform: none; }
   @page { margin: 0; }
   body.public-doc #root > div { padding: 14mm !important; margin: 0 auto !important; }
 }
+
+/* ---- Sign-in and sign-up: the dark Tractbook gradient from the opening screen ---- */
+body:has(.tb-auth) {
+  background: linear-gradient(120deg, #000514 0%, #031a7a 38%, #0d44da 62%, #1f6a52 100%) fixed;
+}
+.tb-auth {
+  color: #ffffff;
+  background: transparent;
+}
+.tb-auth .text-gray-400,
+.tb-auth .text-gray-500,
+.tb-auth .text-gray-600,
+.tb-auth .text-gray-900 { color: rgba(255, 255, 255, 0.82); }
+.tb-auth .font-semibold.text-gray-900 { color: #ffffff; }
+.tb-auth .text-blue-600 { color: #b1bffe; }
+.tb-auth .text-red-500 { color: #ffb4b0; }
+.tb-auth .text-brand-success-dark { color: #9be58f; }
+.tb-auth input {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  color: #ffffff;
+}
+.tb-auth input::placeholder { color: rgba(255, 255, 255, 0.55); }
+.tb-auth input:focus { border-color: #4fb33f; box-shadow: 0 0 0 3px rgba(79, 179, 63, 0.35); }
+.tb-auth .bg-gray-800 { background: #ffffff; color: #000000; }
+.tb-auth .disabled\:bg-gray-300:disabled { background: rgba(255, 255, 255, 0.45); color: rgba(0, 0, 0, 0.6); }
+.tb-auth .bg-gray-200 { background: rgba(255, 255, 255, 0.35); }
+@media (min-width: 768px) {
+  #root > div.max-w-sm.tb-auth {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    max-width: 30rem;
+    margin: 0 auto;
+    min-height: 100vh;
+  }
+}
+.tb-auth > img { align-self: flex-start; }
+
+/* ---- Onboarding steps on the same dark gradient: cards, chips, selects, pills, buttons ---- */
+.tb-auth select {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  color: #ffffff;
+}
+.tb-auth select option { color: #000000; background: #ffffff; }
+.tb-auth select:focus { border-color: #4fb33f; outline: none; box-shadow: 0 0 0 3px rgba(79, 179, 63, 0.35); }
+.tb-auth .bg-white { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+.tb-auth .text-gray-700 { color: rgba(255, 255, 255, 0.9); }
+.tb-auth .border-gray-200,
+.tb-auth .border-gray-300 { border-color: rgba(255, 255, 255, 0.45); }
+.tb-auth .border-blue-600,
+.tb-auth .border-blue-700 { border-color: #4fb33f; }
+.tb-auth .bg-blue-700 { background: #4fb33f; color: #ffffff; }
+.tb-auth .bg-blue-300 { background: #b1bffe; }
+.tb-auth .bg-blue-50 { background: rgba(255, 255, 255, 0.16); }
+.tb-auth .bg-blue-100 { background: rgba(177, 191, 254, 0.25); }
+.tb-auth .text-blue-700 { color: #dbe4ff; }
+.tb-auth .bg-blue-700 .text-blue-700 { color: #ffffff; }
+.tb-auth .bg-gray-50,
+.tb-auth .bg-gray-100,
+.tb-auth .disabled\:bg-gray-100:disabled { background: rgba(255, 255, 255, 0.12); }
+.tb-auth .bg-gray-300 { background: rgba(255, 255, 255, 0.22); color: #ffffff; }
+.tb-auth .bg-brand-success-soft { background: rgba(79, 179, 63, 0.2); }
+.tb-auth .border-brand-success-line { border-color: rgba(79, 179, 63, 0.55); }
+.tb-auth .btn-glass-primary,
+.tb-auth .bg-brand-blue {
+  background: #ffffff;
+  color: #000000;
+  border-color: #ffffff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+.tb-auth .border-t-blue-600 { border-top-color: #ffffff; }

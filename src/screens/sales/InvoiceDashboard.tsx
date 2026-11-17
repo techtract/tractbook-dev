@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 import BottomNav from "../../components/BottomNav"
 import { invoiceState, invoiceStatusInfo } from "../../lib/documentStatus"
+import { PAGE_SIZE, Pager, ROW, StatusPill, TABLE_WRAP, TD, TH, paginate, toneFor } from "../../components/ui/TableBits"
 
 interface InvoiceRow {
   id: string
@@ -23,6 +24,7 @@ export default function InvoiceDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>("all")
+  const [page, setPage] = useState(0)
 
   useEffect(() => {
     loadInvoices()
@@ -100,7 +102,7 @@ export default function InvoiceDashboard() {
   }).length
 
   return (
-    <div className="h-screen glass-screen flex flex-col max-w-sm mx-auto overflow-hidden">
+    <div className="h-screen glass-screen flex flex-col max-w-sm tb-wide mx-auto overflow-hidden">
       <div className="flex-1 overflow-y-auto px-6 pt-6 pb-28">
       <AppHeader />
 
@@ -153,32 +155,42 @@ export default function InvoiceDashboard() {
         </div>
       )}
 
-      <h2 className="text-xl font-bold mb-1">Invoices</h2>
-      <p className="text-xs text-gray-500 mb-3">Invoices at a glance</p>
-
-      <div className="flex gap-2 overflow-x-auto mb-4 pb-1">
+      <div className="md:flex md:items-end md:justify-between md:mb-5">
+        <div>
+          <h2 className="text-xl font-bold mb-1 md:text-[26px]">Invoices</h2>
+          <p className="text-xs text-gray-500 mb-3 md:text-[14px] md:mb-0">Invoices at a glance</p>
+        </div>
         <button
           onClick={() => navigate("/invoices/new")}
-          className="shrink-0 w-28 border border-dashed border-gray-300 rounded-xl p-3 flex flex-col items-center justify-center gap-1"
+          className="hidden md:inline-flex btn-glass btn-glass-success"
+        >
+          + Create invoice
+        </button>
+      </div>
+
+      <div className="flex gap-2 overflow-x-auto mb-4 pb-1 md:grid md:grid-cols-5 md:gap-4 md:overflow-visible md:mb-6">
+        <button
+          onClick={() => navigate("/invoices/new")}
+          className="shrink-0 w-28 border border-dashed border-gray-300 rounded-xl p-3 flex flex-col items-center justify-center gap-1 md:w-auto md:min-h-[96px] md:bg-white"
         >
           <span className="text-blue-700 text-lg font-bold">+</span>
-          <span className="text-[11px] font-semibold text-gray-600 text-center">New invoice</span>
+          <span className="text-[11px] font-semibold text-gray-600 text-center md:text-[13px]">New invoice</span>
         </button>
-        <div className="shrink-0 w-28 border border-brand-success-line rounded-xl p-3">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1">Draft</p>
-          <p className="text-sm font-bold">${draftTotal.toFixed(2)}</p>
+        <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#969696] rounded-xl p-3 md:w-auto md:p-4 md:bg-white">
+          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Draft</p>
+          <p className="text-sm font-bold md:text-[24px]">${draftTotal.toFixed(2)}</p>
         </div>
-        <div className="shrink-0 w-28 border border-amber-200 rounded-xl p-3">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1">Not paid</p>
-          <p className="text-sm font-bold">${notPaidTotal.toFixed(2)}</p>
+        <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#e5a000] rounded-xl p-3 md:w-auto md:p-4 md:bg-white">
+          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Not paid</p>
+          <p className="text-sm font-bold md:text-[24px]">${notPaidTotal.toFixed(2)}</p>
         </div>
-        <div className="shrink-0 w-28 border border-red-200 rounded-xl p-3">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1">Overdue</p>
-          <p className="text-sm font-bold">${overdueTotal.toFixed(2)}</p>
+        <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#bb433e] rounded-xl p-3 md:w-auto md:p-4 md:bg-white">
+          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Overdue</p>
+          <p className="text-sm font-bold md:text-[24px]">${overdueTotal.toFixed(2)}</p>
         </div>
-        <div className="shrink-0 w-28 border border-blue-600 bg-blue-50 rounded-xl p-3">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1">Paid</p>
-          <p className="text-sm font-bold">${paidTotal.toFixed(2)}</p>
+        <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#52b846] bg-blue-50 rounded-xl p-3 md:w-auto md:p-4">
+          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Paid</p>
+          <p className="text-sm font-bold md:text-[24px]">${paidTotal.toFixed(2)}</p>
         </div>
       </div>
 
@@ -186,7 +198,7 @@ export default function InvoiceDashboard() {
         {(["all", "draft", "sent", "overdue", "paid"] as Filter[]).map((f) => (
           <button
             key={f}
-            onClick={() => setFilter(f)}
+            onClick={() => { setFilter(f); setPage(0) }}
             className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border ${
               filter === f
                 ? "bg-gray-900 text-white border-gray-900"
@@ -200,7 +212,7 @@ export default function InvoiceDashboard() {
 
       <button
         onClick={() => navigate("/invoices/new")}
-        className="w-full mb-5 btn-glass btn-glass-success min-h-11"
+        className="w-full mb-5 btn-glass btn-glass-success min-h-11 md:hidden"
       >
         + Create invoice
       </button>
@@ -219,7 +231,42 @@ export default function InvoiceDashboard() {
           )}
         </div>
       ) : (
-        <div className="space-y-2">
+        <>
+        <div className={TABLE_WRAP}>
+          <table className="w-full">
+            <thead>
+              <tr>
+                <th className={TH}>Date</th>
+                <th className={TH}>No.</th>
+                <th className={TH}>Customer</th>
+                <th className={`${TH} text-right`}>Amount</th>
+                <th className={TH}>Status</th>
+                <th className={TH}>Due</th>
+                <th className={`${TH} text-right`}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginate(filtered, page, PAGE_SIZE).map((i) => {
+                const info = invoiceStatusInfo(i.status, i.due_date)
+                return (
+                  <tr key={i.id} onClick={() => navigate(`/invoices/${i.id}`)} className={ROW}>
+                    <td className={`${TD} whitespace-nowrap`}>{i.invoice_date}</td>
+                    <td className={`${TD} whitespace-nowrap`}>{i.invoice_number}</td>
+                    <td className={`${TD} font-semibold`}>{i.customer_name}</td>
+                    <td className={`${TD} text-right font-semibold whitespace-nowrap`}>${i.total.toFixed(2)}</td>
+                    <td className={TD}><StatusPill tone={toneFor(info.state, info.text)}>{info.text}</StatusPill></td>
+                    <td className={`${TD} whitespace-nowrap text-gray-600`}>{i.due_date || "-"}</td>
+                    <td className={`${TD} text-right`}>
+                      <span className="text-[13px] font-semibold text-blue-700">View / Edit</span>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+        <Pager page={page} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} />
+        <div className="space-y-2 md:hidden">
           {filtered.map((i) => {
             const info = invoiceStatusInfo(i.status, i.due_date)
             return (
@@ -242,6 +289,7 @@ export default function InvoiceDashboard() {
             )
           })}
         </div>
+        </>
       )}
       </div>
       <BottomNav active="sales" />

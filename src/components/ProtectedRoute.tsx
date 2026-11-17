@@ -2,6 +2,7 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom"
 import { supabase } from "../lib/supabase"
 import { needsSecondStep } from "../lib/mfa"
+import AppFrame from "./AppFrame"
 
 export default function ProtectedRoute() {
   const [checking, setChecking] = useState(true)
@@ -73,5 +74,9 @@ export default function ProtectedRoute() {
     return <Navigate to="/verify-phone" replace />
   }
 
-  return <Outlet />
+  return (
+    <AppFrame>
+      <Outlet />
+    </AppFrame>
+  )
 }
