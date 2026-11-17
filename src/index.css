@@ -207,3 +207,21 @@ button.no-press:active { transform: none; }
   @page { margin: 0; }
   body.public-doc #root > div { padding: 14mm !important; margin: 0 auto !important; }
 }
+
+/* Desktop shell: the full-width app frame, not the phone frame above */
+body:has(.desktop-shell) {
+  display: block;
+  padding: 0;
+  background: #f5f7fb;
+}
+#root > div.desktop-shell {
+  width: 100%;
+  min-height: 100vh;
+  height: 100vh;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
+  border: 0;
+  overflow: hidden;
+  background: #f5f7fb;
+}

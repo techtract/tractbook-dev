@@ -51,6 +51,9 @@ import PrintEstimate from "./screens/sales/PrintEstimate";
 import RecordPayment from "./screens/sales/RecordPayment";
 import ReceivePayment from "./screens/sales/ReceivePayment";
 import PublicDocument from "./screens/public/PublicDocument";
+import BankConnections from "./screens/banking/BankConnections";
+import BankTransactions from "./screens/banking/BankTransactions";
+import AccountingHub from "./screens/accounting/AccountingHub";
 
 function App() {
   return (
@@ -116,6 +119,9 @@ function App() {
         <Route path="/ocr/scan" element={<ScanReceipt />} />
         <Route path="/ocr/review" element={<ReviewReceipt />} />
         <Route path="/ocr/:id" element={<OCRDocumentDetail />} />
+        <Route path="/banking" element={<BankConnections />} />
+        <Route path="/banking/transactions" element={<BankTransactions />} />
+        <Route path="/accounting" element={<AccountingHub />} />
        </Route>
       </Route>
 

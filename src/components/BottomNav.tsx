@@ -67,7 +67,7 @@ export default function BottomNav({ active }: BottomNavProps) {
     { key: "dashboard", label: "Dashboard", path: "/dashboard" },
     { key: "sales", label: "Sales", path: "/estimates" },
     { key: "ocr", label: "OCR", path: "/ocr" },
-    { key: "accounting", label: "Accounting", path: "/coming-soon/accounting" },
+    { key: "accounting", label: "Accounting", path: "/accounting" },
     { key: "payments", label: "Payments", path: "/coming-soon/payments" },
   ] as const
 
