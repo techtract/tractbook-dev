@@ -60,8 +60,15 @@ Deno.serve(async (req) => {
       paidTotal = (pays || []).reduce((s, p) => s + Number(p.amount), 0)
     }
 
+    // Can the customer pay online? Only say yes/no; never expose the Stripe account id.
+    let canPayOnline = false
+    if (isInvoice) {
+      const { data: s } = await admin.from("businesses").select("stripe_account_id").eq("id", doc.business_id).maybeSingle()
+      canPayOnline = !!s?.stripe_account_id && doc.status !== "paid" && doc.status !== "void"
+    }
+
     const { customers, business_id: _b, created_by: _c, share_token: _t, ...document } = doc
-    return json({ type, document, customer: customers, business, items: items || [], paidTotal })
+    return json({ type, document, customer: customers, business, items: items || [], paidTotal, canPayOnline })
   } catch (err) {
     console.log("public-document error:", String(err))
     return json({ error: "Unexpected error" }, 500)

@@ -57,6 +57,7 @@ import JournalEntries from "./screens/accounting/JournalEntries";
 import JournalEntryForm from "./screens/accounting/JournalEntryForm";
 import GeneralLedger from "./screens/accounting/GeneralLedger";
 import Reports from "./screens/accounting/Reports";
+import Agents from "./screens/agents/Agents";
 
 function App() {
   return (
@@ -128,6 +129,7 @@ function App() {
         <Route path="/accounting/journal-entries/new" element={<JournalEntryForm />} />
         <Route path="/accounting/general-ledger" element={<GeneralLedger />} />
         <Route path="/accounting/reports" element={<Reports />} />
+        <Route path="/agents" element={<Agents />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
