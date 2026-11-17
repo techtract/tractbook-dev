@@ -29,9 +29,27 @@ export default function PublicDocument() {
     return () => document.body.classList.remove("public-doc")
   }, [])
 
+  const [confirmError, setConfirmError] = useState<string | null>(null)
+
   useEffect(() => {
     async function load() {
       try {
+        // Back from Stripe: let the server confirm the payment first, so this page shows the real status.
+        if (justPaid) {
+          try {
+            const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/public-pay`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
+              body: JSON.stringify({ token, confirm: true }),
+            })
+            if (!r.ok) {
+              const b = await r.json().catch(() => ({}))
+              setConfirmError(b.detail || b.error || "Could not confirm the payment yet.")
+            }
+          } catch {
+            setConfirmError("Could not confirm the payment yet.")
+          }
+        }
         const res = await fetch(
           `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/public-document?type=${encodeURIComponent(type || "")}&token=${encodeURIComponent(token || "")}`,
           { headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY } }
@@ -46,7 +64,7 @@ export default function PublicDocument() {
       }
     }
     load()
-  }, [type, token])
+  }, [type, token, justPaid])
 
   if (notFound) {
     return (
@@ -91,8 +109,9 @@ export default function PublicDocument() {
       {justPaid && (
         <div className="print:hidden max-w-[820px] mx-auto mt-4 px-4">
           <div className="rounded-xl bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3">
-            Thank you! Your payment went through. It can take a minute for this invoice to show as paid.
+            Thank you! Your payment went through.
           </div>
+          {confirmError && <p className="text-xs text-gray-500 mt-2">Note for the business: {confirmError}</p>}
         </div>
       )}
       {loaded.canPayOnline && balance > 0 && (
