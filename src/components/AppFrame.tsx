@@ -68,7 +68,7 @@ const GROUPS: NavGroup[] = [
 ]
 
 const BOTTOM_ITEMS: NavItem[] = [
-  { label: "Agents", path: "/coming-soon/agents", isNew: true },
+  { label: "Agents", path: "/agents", isNew: true },
   { label: "Payments", path: "/coming-soon/payments", soon: true },
 ]
 
