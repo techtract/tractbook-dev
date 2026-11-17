@@ -49,7 +49,7 @@ const GROUPS: NavGroup[] = [
       { label: "Chart of accounts", path: "/accounting/chart-of-accounts" },
       { label: "Journal entries", path: "/accounting/journal-entries" },
       { label: "General ledger", path: "/accounting/general-ledger" },
-      { label: "Reports", path: "/coming-soon/reports", soon: true },
+      { label: "Reports", path: "/accounting/reports" },
     ],
   },
   {

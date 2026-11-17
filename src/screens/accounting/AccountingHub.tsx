@@ -16,7 +16,7 @@ const STEPS: Step[] = [
   { title: "Chart of accounts", detail: "The list of accounts every transaction is sorted into", path: "/accounting/chart-of-accounts" },
   { title: "Journal entries", detail: "Each money event written as debits and credits", path: "/accounting/journal-entries" },
   { title: "General ledger", detail: "Every entry, grouped by account with a running balance", path: "/accounting/general-ledger" },
-  { title: "Reports", detail: "Profit and loss, balance sheet, and tax summaries", path: "/coming-soon/reports", soon: true },
+  { title: "Reports", detail: "Profit and loss, balance sheet, and tax summaries", path: "/accounting/reports" },
 ]
 
 export default function AccountingHub() {
