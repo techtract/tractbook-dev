@@ -49,6 +49,9 @@ export default function JournalEntries() {
   const [busy, setBusy] = useState(false)
   const [voiding, setVoiding] = useState<string | null>(null)
   const [reason, setReason] = useState("")
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!acct.businessId) return
@@ -79,6 +82,43 @@ export default function JournalEntries() {
 
   const shown = entries.filter((e) => filter === "all" || e.status === filter)
   const pageRows = paginate(shown, page, PAGE_SIZE)
+
+  // Bulk actions only ever touch draft entries that are in the current filtered list.
+  const draftShown = shown.filter((e) => e.status === "draft")
+  const pickedDrafts = draftShown.filter((e) => picked.has(e.id))
+  const allDraftsPicked = draftShown.length > 0 && pickedDrafts.length === draftShown.length
+
+  function togglePick(id: string) {
+    setConfirmDelete(false)
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  async function bulk(fn: "post_journal_entry" | "delete_draft_journal_entry", verb: string) {
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    let done = 0
+    let failed = false
+    for (const e of pickedDrafts) {
+      const { error: rpcError } = await supabase.rpc(fn, { p_entry_id: e.id })
+      if (rpcError) {
+        setError(`${e.entry_number}: ${rpcError.message}`)
+        failed = true
+        break
+      }
+      done++
+    }
+    setPicked(new Set())
+    setConfirmDelete(false)
+    await load()
+    setBusy(false)
+    if (done > 0) setNotice(`${verb} ${done} entr${done === 1 ? "y" : "ies"}.${failed ? " Stopped at the first problem." : ""}`)
+  }
 
   async function act(fn: () => PromiseLike<{ error: { message: string } | null }>) {
     setBusy(true)
@@ -112,6 +152,7 @@ export default function JournalEntries() {
         </div>
 
         {error && <p role="alert" className="text-sm text-red-600 mb-4">{error}</p>}
+        {notice && <p className="text-sm text-gray-600 mb-4">{notice}</p>}
 
         <div className="flex gap-1.5 mb-4">
           {FILTERS.map((f) => (
@@ -131,9 +172,34 @@ export default function JournalEntries() {
           </div>
         ) : (
           <div className="rounded-xl border border-gray-200 bg-white overflow-x-auto">
+            {canEdit && pickedDrafts.length > 0 && (
+              <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 bg-[#E8EEFC] text-[13px]">
+                <span className="font-semibold">{pickedDrafts.length} draft{pickedDrafts.length === 1 ? "" : "s"} selected</span>
+                {confirmDelete ? (
+                  <>
+                    <span className="text-gray-700">Delete these drafts? This cannot be undone.</span>
+                    <button type="button" disabled={busy} onClick={() => bulk("delete_draft_journal_entry", "Deleted")} className="h-9 px-4 rounded-full bg-[#bb433e] text-white font-semibold disabled:opacity-50">Yes, delete</button>
+                    <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)} className="h-9 px-3 font-semibold text-gray-600">Cancel</button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" disabled={busy} onClick={() => bulk("post_journal_entry", "Posted")} className="h-9 px-4 rounded-full bg-brand-blue text-white font-semibold disabled:opacity-50">{busy ? "Working..." : "Post selected"}</button>
+                    <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)} className="h-9 px-4 rounded-full border border-[#bb433e] text-[#bb433e] bg-white font-semibold disabled:opacity-50">Delete selected</button>
+                    <button type="button" disabled={busy} onClick={() => setPicked(new Set())} className="h-9 px-3 font-semibold text-gray-600">Clear</button>
+                  </>
+                )}
+              </div>
+            )}
             <table className="w-full min-w-[640px]">
               <thead>
                 <tr>
+                  {canEdit && (
+                    <th className={`${TH} w-10`}>
+                      {draftShown.length > 0 && (
+                        <input type="checkbox" aria-label="Select all draft entries" checked={allDraftsPicked} onChange={() => { setConfirmDelete(false); setPicked(allDraftsPicked ? new Set() : new Set(draftShown.map((x) => x.id))) }} className="h-4 w-4" />
+                      )}
+                    </th>
+                  )}
                   <th className={TH}>Entry</th>
                   <th className={TH}>Date</th>
                   <th className={TH}>Memo</th>
@@ -147,7 +213,14 @@ export default function JournalEntries() {
                   const own = lines.filter((l) => l.entry_id === e.id)
                   return (
                     <Fragment key={e.id}>
-                      <tr className="border-t border-gray-200 cursor-pointer hover:bg-blue-50/60" onClick={() => setOpenId(open ? null : e.id)}>
+                      <tr className={`border-t border-gray-200 cursor-pointer hover:bg-blue-50/60 ${picked.has(e.id) ? "bg-[#F3F6FE]" : ""}`} onClick={() => setOpenId(open ? null : e.id)}>
+                        {canEdit && (
+                          <td className={TD} onClick={(ev) => ev.stopPropagation()}>
+                            {e.status === "draft" && (
+                              <input type="checkbox" aria-label={`Select ${e.entry_number}`} checked={picked.has(e.id)} onChange={() => togglePick(e.id)} className="h-4 w-4" />
+                            )}
+                          </td>
+                        )}
                         <td className={`${TD} font-semibold`}>{e.entry_number}</td>
                         <td className={TD}>{e.entry_date}</td>
                         <td className={`${TD} text-gray-600`}>{e.memo || "-"}</td>
@@ -156,7 +229,7 @@ export default function JournalEntries() {
                       </tr>
                       {open && (
                         <tr className="bg-gray-50">
-                          <td colSpan={5} className="px-4 py-4">
+                          <td colSpan={6} className="px-4 py-4">
                             <table className="w-full text-[13px] mb-3">
                               <thead>
                                 <tr className="text-left text-gray-500"><th className="py-1">Account</th><th className="py-1">Note</th><th className="py-1 text-right">Debit</th><th className="py-1 text-right">Credit</th></tr>

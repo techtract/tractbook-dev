@@ -145,7 +145,10 @@ ${list}
 
 Rules:
 - Use ONLY account codes from the chart above.
-- Money in is usually Income. Money out is usually an Expense or Cost of goods sold.
+- Money out is usually an Expense or Cost of goods sold. Money in from a named customer or payment processor is Income.
+- An e-transfer received from an individual, with no invoice number in the description, is most often money an owner put into the business, not revenue. Choose Due to Shareholder with low confidence. Customer revenue is recorded from invoices, so never guess a revenue account for an unexplained e-transfer.
+- A transfer to or from another account by number (for example "TFR-TO 1234567" or "TFR-FR 1234567"), or an outgoing e-transfer to an individual, is usually money moving to or from an owner's other account. Choose Due to Shareholder with low confidence. "TFR-TO C/C" is a credit card payment, and "TFR-FR C/C" is a cash advance from the card: both are Credit Card Payable.
+- An outgoing payment to an accountant or tax preparer (words like TAX, TAXS, accountant) is Professional Fees, if the chart has it, otherwise Uncategorized Expense. It is not Income Tax Payable unless it is a payment to the CRA.
 - If you cannot tell, use the Uncategorized account and give a low confidence.
 - Payments to a credit card or loan, and moves between the business's own accounts, are not expenses. Choose the matching balance sheet account (for example Credit Card Payable, Loans Payable, Savings Account or Chequing Account).
 - confidence is a number from 0 to 1 for how sure you are. Calibrate it: a well-known merchant with an obvious category (Uber, Starbucks, Google, Shopify) is 0.80 to 0.89. A plausible but ambiguous merchant is 0.50 to 0.79. A guess, or a merchant you do not recognise, is below 0.50.

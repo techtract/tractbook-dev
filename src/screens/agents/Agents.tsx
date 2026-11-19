@@ -193,25 +193,29 @@ export default function Agents() {
     setBusy(true)
     setError(null)
     let done = 0
-    let stopped: string | null = null
+    const problems: string[] = []
     for (const s of pickedRows) {
+      const label = s.bank_transactions?.merchant_name || s.bank_transactions?.name || "Transaction"
       const bank = banks.find((b) => b.id === s.bank_transactions?.bank_account_id)
       const target = choice[s.id] || s.account_id || null
       if (!bank?.ledger_account_id || !target) {
-        stopped = "Some selected rows have no account chosen yet, or their bank account is not linked. They were left alone."
+        problems.push(`${label}: choose an account first`)
         continue
       }
       const { error: e } = await supabase.rpc("approve_suggestion", { p_suggestion_id: s.id, p_account_id: target })
       if (e) {
-        stopped = e.message
-        break
+        problems.push(`${label} ${s.bank_transactions?.posted_date || ""}: ${e.message}`)
+        continue
       }
       done++
     }
     setPicked(new Set())
     await load()
     setNote(`Approved ${done} of ${pickedRows.length}.`)
-    if (stopped) setError(stopped)
+    if (problems.length > 0) {
+      const shown = problems.slice(0, 5).join(" | ")
+      setError(`${problems.length} could not be approved and were left in the list. ${shown}${problems.length > 5 ? " ..." : ""}`)
+    }
     setBusy(false)
   }
 
