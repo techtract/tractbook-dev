@@ -130,6 +130,8 @@ export default function AutoLock() {
   }
 
   if (!who || !locked) return null
+  // A customer's invoice or estimate link must never be hidden behind the lock screen.
+  if (window.location.pathname.startsWith("/view/")) return null
 
   // Rendered on <body>, outside #root, so the desktop phone-frame styles do not shrink it.
   return createPortal(

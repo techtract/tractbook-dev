@@ -67,8 +67,19 @@ Deno.serve(async (req) => {
       canPayOnline = !!s?.stripe_account_id && doc.status !== "paid" && doc.status !== "void"
     }
 
-    const { customers, business_id: _b, created_by: _c, share_token: _t, ...document } = doc
-    return json({ type, document, customer: customers, business, items: items || [], paidTotal, canPayOnline })
+    // Estimates: where does the customer stand? Valid-until passed (whole day counts) means expired.
+    let estimateState: "open" | "accepted" | "declined" | "converted" | "expired" = "open"
+    if (!isInvoice) {
+      const { data: conv } = await admin.from("invoices").select("id").eq("converted_from_estimate_id", doc.id).limit(1)
+      const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" })
+      if (doc.status === "converted" || (conv && conv.length)) estimateState = "converted"
+      else if (doc.status === "accepted") estimateState = "accepted"
+      else if (doc.status === "declined") estimateState = "declined"
+      else if (doc.due_date && String(doc.due_date).slice(0, 10) < today) estimateState = "expired"
+    }
+
+    const { customers, business_id: _b, created_by: _c, share_token: _t, accepted_ip: _ip, ...document } = doc
+    return json({ type, document, customer: customers, business, items: items || [], paidTotal, canPayOnline, estimateState })
   } catch (err) {
     console.log("public-document error:", String(err))
     return json({ error: "Unexpected error" }, 500)

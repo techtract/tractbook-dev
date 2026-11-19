@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { StepCard, StepTitle, UpgradeNote, BackArrow, MoreButton, btnPrimary, btnSoft, btnOutline, btnBig } from "../../components/sales/StepCard"
+import { StepCard, StepTitle, BackArrow, MoreButton, btnPrimary, btnSoft, btnOutline, btnBig } from "../../components/sales/StepCard"
 import { useNavigate, useParams } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 import { generateNextInvoiceNumber } from "./CreateInvoice"
@@ -40,6 +40,7 @@ export default function EstimateDetail() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [estimate, setEstimate] = useState<any>(null)
   const [customerName, setCustomerName] = useState("")
   const [lineItems, setLineItems] = useState<LineItemRow[]>([])
@@ -133,11 +134,15 @@ export default function EstimateDetail() {
   }
 
   async function handleMarkSent() {
-    if (!id) return
+    if (!id || !estimate) return
     setActionError(null)
+    setNotice(null)
+    // Only a draft changes status. Anything further along keeps its status; we just record the send date.
+    const update: Record<string, unknown> = { sent_at: new Date().toISOString() }
+    if (estimate.status === "draft") update.status = "sent"
     const { data: updated, error: updError } = await supabase
       .from("estimates")
-      .update({ status: "sent", sent_at: new Date().toISOString() })
+      .update(update)
       .eq("id", id)
       .select("id")
     if (updError || !updated || updated.length === 0) {
@@ -145,6 +150,7 @@ export default function EstimateDetail() {
       return
     }
     await logActivity("Sent", "Marked as sent")
+    setNotice("Marked as sent.")
     loadEstimate()
   }
 
@@ -236,6 +242,8 @@ export default function EstimateDetail() {
   const isConverted = !!convertedInvoice
   const isDraft = estimate.status === "draft"
   const isSent = estimate.status === "sent" || !!estimate.sent_at
+  const isAccepted = estimate.status === "accepted"
+  const isDeclined = estimate.status === "declined"
 
   return (
     <div className="min-h-screen flex flex-col px-6 py-6 max-w-sm mx-auto overflow-x-hidden">
@@ -284,6 +292,18 @@ export default function EstimateDetail() {
         </div>
       )}
 
+      {isAccepted && !isConverted && (
+        <div className="bg-green-50 border border-green-200 rounded-lg px-3 py-2.5 text-xs text-green-800 mb-4">
+          <b>Accepted</b>{estimate.accepted_by_name ? ` by ${estimate.accepted_by_name}` : ""}{estimate.accepted_at ? ` on ${new Date(estimate.accepted_at).toLocaleDateString()}` : ""}. You can convert it to an invoice below.
+        </div>
+      )}
+
+      {isDeclined && (
+        <div className="bg-gray-100 border border-gray-200 rounded-lg px-3 py-2.5 text-xs text-gray-700 mb-4">
+          <b>Declined</b>{estimate.declined_at ? ` on ${new Date(estimate.declined_at).toLocaleDateString()}` : ""}.{estimate.decline_reason ? ` Reason: ${estimate.decline_reason}` : ""}
+        </div>
+      )}
+
       <StepCard>
         <StepTitle kind="create" state="done" title="Create" />
         <p className="text-xs text-body ml-12 mb-2">
@@ -304,15 +324,17 @@ export default function EstimateDetail() {
           {estimate.sent_at ? `Last sent: ${new Date(estimate.sent_at).toLocaleDateString()}` : "Last sent: Never"}
         </p>
         {!readOnly && <div className="flex gap-2 mt-1">
-          <button onClick={handleMarkSent} className={`${btnSoft} flex-1`}>
-            Mark as sent
-          </button>
+          {isDraft && (
+            <button onClick={handleMarkSent} className={`${btnSoft} flex-1`}>
+              Mark as sent
+            </button>
+          )}
           <button onClick={() => navigate(`/estimates/${id}/send`)} className={`${btnPrimary} flex-1`}>
             Send estimate
           </button>
         </div>}
         {actionError && <p className="text-red-500 text-xs mt-2">{actionError}</p>}
-        {!readOnly && <UpgradeNote>Auto-remind every 7 days</UpgradeNote>}
+        {notice && <p className="text-green-700 text-xs mt-2">{notice}</p>}
       </StepCard>
 
       <StepCard>

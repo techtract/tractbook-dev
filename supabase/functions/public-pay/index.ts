@@ -20,6 +20,19 @@ const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, {
   httpClient: Stripe.createFetchHttpClient(),
 })
 
+// Customers pay in the invoice currency (CAD), not a converted local currency with a conversion fee.
+// If this Stripe API version rejects the flag, retry without it so payments never break.
+async function createCheckoutSession(params: any, stripeAccount: string) {
+  try {
+    return await stripe.checkout.sessions.create({ ...params, adaptive_pricing: { enabled: false } }, { stripeAccount })
+  } catch (e) {
+    if (String(e).includes("adaptive_pricing")) {
+      console.log("adaptive_pricing not accepted by this API version; retrying without it")
+      return await stripe.checkout.sessions.create(params, { stripeAccount })
+    }
+    throw e
+  }
+}
 
 // ---- Receipt: email the customer, and tell the business owner. Safe to call twice (it checks the activity log). ----
 async function sendReceipt(db: any, invoiceId: string, paymentIntentId: string, amount: number, currency: string) {
@@ -155,8 +168,7 @@ Deno.serve(async (req) => {
     if (!biz?.stripe_account_id) return json({ error: "Online payment is not available for this business yet." }, 400)
 
     const back = `${APP_BASE_URL}/view/invoice/${token}`
-    const session = await stripe.checkout.sessions.create(
-      {
+    const checkoutParams = {
         mode: "payment",
         line_items: [{
           price_data: {
@@ -169,9 +181,8 @@ Deno.serve(async (req) => {
         metadata: { invoice_id: inv.id },
         success_url: `${back}?paid=1`,
         cancel_url: back,
-      },
-      { stripeAccount: biz.stripe_account_id },
-    )
+    }
+    const session = await createCheckoutSession(checkoutParams, biz.stripe_account_id)
     await db.from("invoices").update({ stripe_checkout_session_id: session.id }).eq("id", inv.id)
     return json({ url: session.url })
   } catch (err) {

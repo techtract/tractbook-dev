@@ -63,10 +63,11 @@ Deno.serve(async (req) => {
 
     const { data: business } = await supabaseAdmin
       .from("businesses")
-      .select("name")
+      .select("name, stripe_account_id")
       .eq("id", doc.business_id)
       .maybeSingle()
     const businessName = business?.name || "Your supplier"
+    const canPayOnline = isInvoice && !!business?.stripe_account_id && doc.status !== "paid"
 
     const viewUrl = `${APP_BASE_URL}/view/${type}/${doc.share_token}`
     const label = isInvoice ? "invoice" : "estimate"
@@ -78,6 +79,13 @@ Deno.serve(async (req) => {
         ? `<p style="margin:0 0 4px">Valid until: <strong>${esc(doc.due_date)}</strong></p>`
         : ""
 
+    const buttonText = isInvoice ? (canPayOnline ? "View and pay invoice" : "View invoice") : "Review estimate"
+    const helpText = isInvoice
+      ? (canPayOnline
+          ? "You can pay online by card from that page. You can also print it or save it as a PDF."
+          : "You can print it or save it as a PDF from that page.")
+      : "You can accept or decline this estimate online from that page, or print it or save it as a PDF."
+
     const html = `
       <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;color:#111">
         <p>Hi ${esc(customer.name || "")},</p>
@@ -87,8 +95,8 @@ Deno.serve(async (req) => {
           <p style="margin:0 0 4px">Total: <strong>$${total} ${esc(doc.currency || "")}</strong></p>
           ${dueLine}
         </div>
-        <p><a href="${viewUrl}" style="display:inline-block;background:#0d44da;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600">View ${label}</a></p>
-        <p style="font-size:12px;color:#6b7280">You can print it or save it as a PDF from that page. Reply to this email to reach ${esc(businessName)}.</p>
+        <p><a href="${viewUrl}" style="display:inline-block;background:#0d44da;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600">${buttonText}</a></p>
+        <p style="font-size:12px;color:#6b7280">${helpText} Reply to this email to reach ${esc(businessName)}.</p>
         <p style="font-size:12px;color:#9ca3af">Sent with Tractbook</p>
       </div>`
 

@@ -1,4 +1,4 @@
-﻿import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import Stripe from "https://esm.sh/stripe@14.25.0?target=deno"
 
 const corsHeaders = {
@@ -10,6 +10,20 @@ const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, {
   apiVersion: "2023-10-16",
   httpClient: Stripe.createFetchHttpClient(),
 })
+
+// Customers pay in the invoice currency (CAD), not a converted local currency with a conversion fee.
+// If this Stripe API version rejects the flag, retry without it so payments never break.
+async function createCheckoutSession(params: any, stripeAccount: string) {
+  try {
+    return await stripe.checkout.sessions.create({ ...params, adaptive_pricing: { enabled: false } }, { stripeAccount })
+  } catch (e) {
+    if (String(e).includes("adaptive_pricing")) {
+      console.log("adaptive_pricing not accepted by this API version; retrying without it")
+      return await stripe.checkout.sessions.create(params, { stripeAccount })
+    }
+    throw e
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -103,8 +117,7 @@ Deno.serve(async (req) => {
 
     const origin = req.headers.get("origin") || "https://start.tractbook.com"
 
-    const session = await stripe.checkout.sessions.create(
-      {
+    const checkoutParams = {
         mode: "payment",
         line_items: [
           {
@@ -119,9 +132,8 @@ Deno.serve(async (req) => {
         metadata: { invoice_id: invoice.id },
         success_url: `${origin}/invoices/${invoice.id}?payment=success`,
         cancel_url: `${origin}/invoices/${invoice.id}?payment=cancelled`,
-      },
-      { stripeAccount: business.stripe_account_id }
-    )
+    }
+    const session = await createCheckoutSession(checkoutParams, business.stripe_account_id)
 
     await supabaseAdmin
       .from("invoices")
