@@ -247,7 +247,7 @@ export default function ImportStatement() {
             aria-label="Statement CSV file"
             disabled={busy || !canImport}
             onChange={(e) => onFile(e.target.files?.[0])}
-            className="text-[14px]"
+            className="block w-full text-[14px] text-gray-600 file:mr-4 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#0b3fd0] file:px-4 file:py-2 file:text-[14px] file:font-medium file:text-white hover:file:bg-[#0a35ad]"
           />
           <p className="text-xs text-gray-500 mt-2">Have an Excel file? In Excel choose File, Save As, then CSV, and upload that.</p>
         </section>

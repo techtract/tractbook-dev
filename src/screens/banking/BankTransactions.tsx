@@ -63,6 +63,9 @@ export default function BankTransactions() {
   const [accountId, setAccountId] = useState("all")
   const [search, setSearch] = useState("")
   const [newestFirst, setNewestFirst] = useState(true)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const load = useCallback(async () => {
     if (!businessId) return
@@ -138,6 +141,49 @@ export default function BankTransactions() {
 
   const canSync = CAN_SYNC_ROLES.includes(acct.role)
 
+  // Only rows you can see are ever acted on, even if you picked others before changing a filter.
+  const pickedVisible = useMemo(() => visible.filter((r) => picked.has(r.id)), [visible, picked])
+  const allPicked = visible.length > 0 && pickedVisible.length === visible.length
+
+  function toggleOne(id: string) {
+    setConfirming(false)
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function toggleAll() {
+    setConfirming(false)
+    setPicked(allPicked ? new Set() : new Set(visible.map((r) => r.id)))
+  }
+
+  async function deleteSelected() {
+    if (!businessId || pickedVisible.length === 0) return
+    setDeleting(true)
+    setError(null)
+    setMessage(null)
+    const { data, error: rpcError } = await supabase.rpc("delete_bank_transactions", {
+      p_business_id: businessId,
+      p_ids: pickedVisible.map((r) => r.id),
+    })
+    if (rpcError) {
+      setError(rpcError.message)
+    } else {
+      const kept = Number(data?.kept ?? 0)
+      setMessage(
+        `Deleted ${data?.deleted ?? 0} transaction${data?.deleted === 1 ? "" : "s"}.` +
+          (kept > 0 ? ` ${kept} could not be deleted because they are posted to your books or matched to an invoice.` : "")
+      )
+      setPicked(new Set())
+      await load()
+    }
+    setConfirming(false)
+    setDeleting(false)
+  }
+
   const chips: { key: StatusFilter; label: string }[] = [
     { key: "all", label: `All ${rows.length}` },
     { key: "unmatched", label: `Unmatched ${counts.unmatched}` },
@@ -212,6 +258,26 @@ export default function BankTransactions() {
         </button>
       </div>
 
+      {canSync && pickedVisible.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 mb-3 rounded-xl bg-[#E8EEFC] px-4 py-2.5 text-sm">
+          <span className="font-semibold">{pickedVisible.length} selected</span>
+          {confirming ? (
+            <>
+              <span className="text-gray-700">Delete {pickedVisible.length} transaction{pickedVisible.length === 1 ? "" : "s"}? This cannot be undone.</span>
+              <button type="button" onClick={deleteSelected} disabled={deleting} className="h-9 px-4 rounded-full bg-[#BB433E] text-white font-semibold disabled:opacity-50">
+                {deleting ? "Deleting..." : "Yes, delete"}
+              </button>
+              <button type="button" onClick={() => setConfirming(false)} disabled={deleting} className="h-9 px-3 font-semibold text-gray-600">Cancel</button>
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={() => setConfirming(true)} className="h-9 px-4 rounded-full bg-white border border-[#BB433E] text-[#BB433E] font-semibold">Delete selected</button>
+              <button type="button" onClick={() => setPicked(new Set())} className="h-9 px-3 font-semibold text-gray-600">Clear</button>
+            </>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <p className="text-sm text-gray-500">Loading...</p>
       ) : visible.length === 0 ? (
@@ -225,6 +291,11 @@ export default function BankTransactions() {
           <table className="w-full text-sm min-w-[720px]">
             <thead>
               <tr className="bg-[#f7f7f7] text-left text-xs font-semibold text-[#545454]">
+                {canSync && (
+                  <th className="pl-4 py-3 w-8">
+                    <input type="checkbox" aria-label="Select all transactions" checked={allPicked} onChange={toggleAll} className="h-4 w-4 accent-[#0D44DA]" />
+                  </th>
+                )}
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3">Description</th>
                 <th className="px-4 py-3">Account</th>
@@ -235,7 +306,18 @@ export default function BankTransactions() {
             </thead>
             <tbody>
               {visible.map((r) => (
-                <tr key={r.id} className="border-t border-[#e2e2e2]">
+                <tr key={r.id} className={`border-t border-[#e2e2e2] ${picked.has(r.id) ? "bg-[#F3F6FE]" : ""}`}>
+                  {canSync && (
+                    <td className="pl-4 py-3 w-8">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${r.merchant_name || r.name || "transaction"}`}
+                        checked={picked.has(r.id)}
+                        onChange={() => toggleOne(r.id)}
+                        className="h-4 w-4 accent-[#0D44DA]"
+                      />
+                    </td>
+                  )}
                   <td className="px-4 py-3 whitespace-nowrap">{dateLabel(r.posted_date)}</td>
                   <td className="px-4 py-3">
                     <div className="font-medium">{r.merchant_name || r.name || "Transaction"}</div>

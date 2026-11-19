@@ -61,6 +61,8 @@ export default function BankConnections() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
+  const [removeBusy, setRemoveBusy] = useState(false)
 
   const businessId = acct.businessId
   const selectedConn = connections.find((c) => c.id === selected) || null
@@ -149,6 +151,20 @@ export default function BankConnections() {
       return
     }
     setLinkToken(data.link_token as string)
+  }
+
+  async function removeConnection(id: string) {
+    setRemoveBusy(true)
+    setError(null)
+    const { error: rpcError } = await supabase.rpc("remove_bank_connection", { p_connection_id: id })
+    if (rpcError) {
+      setError(rpcError.message)
+    } else {
+      setSelected(null)
+      setRemoving(null)
+      await loadList()
+    }
+    setRemoveBusy(false)
   }
 
   return (
@@ -246,8 +262,32 @@ export default function BankConnections() {
 
             {selectedConn && (
               <div className="rounded-2xl border border-[#e2e2e2] bg-white overflow-hidden">
-                <div className="px-5 py-4 text-[16px] font-semibold border-b border-[#e2e2e2]">
-                  {selectedConn.institution_name || "Bank"} accounts
+                <div className="px-5 py-4 border-b border-[#e2e2e2] flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-[16px] font-semibold">{selectedConn.institution_name || "Bank"} accounts</span>
+                  {canConnect && (removing === selectedConn.id ? (
+                    <span className="flex flex-wrap items-center gap-3 text-[13px]">
+                      <span className="text-gray-700">
+                        Remove this bank and its transactions from Tractbook? Posted entries in your books are not touched.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeConnection(selectedConn.id)}
+                        disabled={removeBusy}
+                        className="h-9 px-4 rounded-full bg-[#BB433E] text-white font-semibold disabled:opacity-50"
+                      >
+                        {removeBusy ? "Removing..." : "Yes, remove"}
+                      </button>
+                      <button type="button" onClick={() => setRemoving(null)} disabled={removeBusy} className="h-9 px-3 font-semibold text-gray-600">Cancel</button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setRemoving(selectedConn.id)}
+                      className="h-9 px-4 rounded-full border border-[#BB433E] text-[#BB433E] text-[13px] font-semibold"
+                    >
+                      Remove this bank
+                    </button>
+                  ))}
                 </div>
                 <table className="w-full text-sm">
                   <thead>

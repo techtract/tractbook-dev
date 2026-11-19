@@ -51,6 +51,7 @@ export default function Agents() {
   const [pending, setPending] = useState<Suggestion[]>([])
   const [approvedCount, setApprovedCount] = useState(0)
   const [choice, setChoice] = useState<Record<string, string>>({})
+  const [picked, setPicked] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -176,6 +177,62 @@ export default function Agents() {
     setBusy(false)
   }
 
+  const pickedRows = pending.filter((s) => picked.has(s.id))
+  const allPicked = pending.length > 0 && pickedRows.length === pending.length
+
+  function togglePick(id: string) {
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  async function approveSelected() {
+    setBusy(true)
+    setError(null)
+    let done = 0
+    let stopped: string | null = null
+    for (const s of pickedRows) {
+      const bank = banks.find((b) => b.id === s.bank_transactions?.bank_account_id)
+      const target = choice[s.id] || s.account_id || null
+      if (!bank?.ledger_account_id || !target) {
+        stopped = "Some selected rows have no account chosen yet, or their bank account is not linked. They were left alone."
+        continue
+      }
+      const { error: e } = await supabase.rpc("approve_suggestion", { p_suggestion_id: s.id, p_account_id: target })
+      if (e) {
+        stopped = e.message
+        break
+      }
+      done++
+    }
+    setPicked(new Set())
+    await load()
+    setNote(`Approved ${done} of ${pickedRows.length}.`)
+    if (stopped) setError(stopped)
+    setBusy(false)
+  }
+
+  async function skipSelected() {
+    setBusy(true)
+    setError(null)
+    let done = 0
+    for (const s of pickedRows) {
+      const { error: e } = await supabase.rpc("reject_suggestion", { p_suggestion_id: s.id })
+      if (e) {
+        setError(e.message)
+        break
+      }
+      done++
+    }
+    setPicked(new Set())
+    await load()
+    setNote(`Skipped ${done} of ${pickedRows.length}.`)
+    setBusy(false)
+  }
+
   const highCount = pending.filter((s) => tierFor(s.confidence) === "high" && s.account_id).length
   const select = "h-9 rounded-lg border border-gray-300 bg-white px-2 text-[13px] w-full max-w-[280px]"
 
@@ -280,9 +337,22 @@ export default function Agents() {
           </div>
         ) : (
           <div className="rounded-xl border border-gray-200 bg-white overflow-x-auto">
+            {canEdit && pickedRows.length > 0 && (
+              <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 bg-[#E8EEFC] text-[13px]">
+                <span className="font-semibold">{pickedRows.length} selected</span>
+                <button type="button" onClick={approveSelected} disabled={busy} className="h-9 px-4 rounded-full bg-brand-blue text-white font-semibold disabled:opacity-50">Approve selected</button>
+                <button type="button" onClick={skipSelected} disabled={busy} className="h-9 px-4 rounded-full border border-gray-300 bg-white font-semibold disabled:opacity-50">Skip selected</button>
+                <button type="button" onClick={() => setPicked(new Set())} disabled={busy} className="h-9 px-3 font-semibold text-gray-600">Clear</button>
+              </div>
+            )}
             <table className="w-full min-w-[860px]">
               <thead>
                 <tr>
+                  {canEdit && (
+                    <th className={`${TH} w-10`}>
+                      <input type="checkbox" aria-label="Select all suggestions" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(pending.map((x) => x.id)))} className="h-4 w-4" />
+                    </th>
+                  )}
                   <th className={`${TH} w-28`}>Date</th>
                   <th className={TH}>Transaction</th>
                   <th className={`${TH} text-right w-32`}>Amount</th>
@@ -299,7 +369,12 @@ export default function Agents() {
                   const bank = banks.find((b) => b.id === t.bank_account_id)
                   const ready = !!bank?.ledger_account_id
                   return (
-                    <tr key={s.id} className="border-t border-gray-200 align-top">
+                    <tr key={s.id} className={`border-t border-gray-200 align-top ${picked.has(s.id) ? "bg-[#F3F6FE]" : ""}`}>
+                      {canEdit && (
+                        <td className={TD}>
+                          <input type="checkbox" aria-label={`Select ${t.merchant_name || t.name || "transaction"}`} checked={picked.has(s.id)} onChange={() => togglePick(s.id)} className="h-4 w-4" />
+                        </td>
+                      )}
                       <td className={TD}>{t.posted_date}</td>
                       <td className={TD}>
                         <div className="font-medium">{t.merchant_name || t.name || "Transaction"}</div>
