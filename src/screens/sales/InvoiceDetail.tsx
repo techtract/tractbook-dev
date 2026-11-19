@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { StepCard, StepTitle, UpgradeNote, BackArrow, MoreButton, btnPrimary, btnSoft, btnOutline, btnBig } from "../../components/sales/StepCard"
+import { StepCard, StepTitle, BackArrow, MoreButton, btnPrimary, btnSoft, btnOutline, btnBig } from "../../components/sales/StepCard"
 import { useNavigate, useParams } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 import { invoiceBadge } from "../../lib/documentStatus"
@@ -368,14 +368,23 @@ export default function InvoiceDetail() {
               {markingSent ? "Saving..." : "Mark as sent"}
             </button>
           )}
-          {!isVoid && (
+          {!isVoid && !isPaid && (
             <button onClick={() => navigate(`/invoices/${id}/send`)} className={`${btnPrimary} flex-1`}>
               Send invoice
             </button>
           )}
         </div>}
         {actionError && !showVoid && <p className="text-red-500 text-xs mt-2">{actionError}</p>}
-        {!isVoid && !readOnly && <UpgradeNote>Auto-remind every 7 days</UpgradeNote>}
+        {!isVoid && !isPaid && !readOnly && (
+          <button
+            type="button"
+            onClick={() => navigate("/agents?tab=ar")}
+            className="mt-3 w-full bg-[#eef3ff] rounded-xl px-3 py-2.5 flex items-center gap-2 text-xs text-brand-blue-dark text-left"
+          >
+            <span className="min-w-0">Klara's AR agent follows up on overdue invoices for you</span>
+            <span className="ml-auto shrink-0 bg-brand-blue text-white font-semibold px-2.5 py-0.5 rounded-full text-[11px]">Open Agents</span>
+          </button>
+        )}
       </StepCard>
 
       <StepCard>

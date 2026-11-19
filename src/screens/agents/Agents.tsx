@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 import { useAccount } from "../../hooks/useAccount"
 import { useChart } from "../../hooks/useChart"
@@ -39,11 +39,12 @@ const COMING: { key: string; title: string; detail: string }[] = [
 
 export default function Agents() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const acct = useAccount()
   const { accounts, reload: reloadChart } = useChart(acct.businessId)
   const canEdit = ["owner", "admin"].includes(acct.role)
   const ar = useAr(acct.businessId, canEdit)
-  const [tab, setTab] = useState<"bookkeeper" | "ar">("bookkeeper")
+  const [tab, setTab] = useState<"bookkeeper" | "ar">(searchParams.get("tab") === "ar" ? "ar" : "bookkeeper")
 
   const [enabled, setEnabled] = useState(false)
   const [banks, setBanks] = useState<BankAcct[]>([])

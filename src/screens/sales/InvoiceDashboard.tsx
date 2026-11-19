@@ -142,13 +142,13 @@ export default function InvoiceDashboard() {
               <>
                 <span className="font-semibold text-red-700">{overdueCount} invoice{overdueCount > 1 ? "s" : ""} overdue</span>
                 {dueSoonCount > 0 ? ` and ${dueSoonCount} due soon` : ""} —{" "}
-                <span className="text-blue-700 font-semibold">follow up</span> to get paid.
+                <button type="button" onClick={() => navigate("/agents?tab=ar")} className="text-blue-700 font-semibold underline">follow up</button> to get paid.
               </>
             )}
             {overdueCount === 0 && (
               <>
                 {dueSoonCount} invoice{dueSoonCount > 1 ? "s" : ""} due soon —{" "}
-                <span className="text-blue-700 font-semibold">send reminders now</span> before they're overdue.
+                <button type="button" onClick={() => navigate("/agents?tab=ar")} className="text-blue-700 font-semibold underline">send reminders now</button> before they're overdue.
               </>
             )}
           </p>
