@@ -6,6 +6,7 @@ import { useAccount } from "../../hooks/useAccount"
 
 interface BankConnection {
   id: string
+  provider: string
   institution_name: string | null
   status: string
   last_synced_at: string | null
@@ -70,7 +71,7 @@ export default function BankConnections() {
     const [connRes, accRes] = await Promise.all([
       supabase
         .from("bank_connections")
-        .select("id, institution_name, status, last_synced_at")
+        .select("id, provider, institution_name, status, last_synced_at")
         .eq("business_id", businessId)
         .order("created_at", { ascending: false }),
       supabase
@@ -174,6 +175,15 @@ export default function BankConnections() {
             {canConnect && (
               <button
                 type="button"
+                onClick={() => navigate("/banking/import")}
+                className="h-11 px-5 rounded-full border border-[#cfcfcf] bg-white text-[14px] font-semibold"
+              >
+                Import a statement
+              </button>
+            )}
+            {canConnect && (
+              <button
+                type="button"
                 onClick={startConnect}
                 disabled={busy || acct.loading || !businessId}
                 className="h-11 px-5 rounded-full bg-brand-blue text-white text-[14px] font-semibold disabled:opacity-50"
@@ -226,7 +236,7 @@ export default function BankConnections() {
                     </div>
                     <div className="flex justify-between text-[13px] text-gray-600">
                       <span>{accts.length} account{accts.length === 1 ? "" : "s"}</span>
-                      <span>{c.last_synced_at ? `Synced ${new Date(c.last_synced_at).toLocaleDateString("en-CA")}` : "Not synced yet"}</span>
+                      <span>{c.provider === "manual" ? "Statement import" : c.last_synced_at ? `Synced ${new Date(c.last_synced_at).toLocaleDateString("en-CA")}` : "Not synced yet"}</span>
                     </div>
                     <div className="mt-3 text-[13px] font-semibold text-brand-blue">{open ? "Hide accounts" : "View accounts"}</div>
                   </button>

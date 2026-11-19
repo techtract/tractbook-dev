@@ -51,6 +51,7 @@ import ReceivePayment from "./screens/sales/ReceivePayment";
 import PublicDocument from "./screens/public/PublicDocument";
 import BankConnections from "./screens/banking/BankConnections";
 import BankTransactions from "./screens/banking/BankTransactions";
+import ImportStatement from "./screens/banking/ImportStatement";
 import AccountingHub from "./screens/accounting/AccountingHub";
 import ChartOfAccounts from "./screens/accounting/ChartOfAccounts";
 import JournalEntries from "./screens/accounting/JournalEntries";
@@ -123,6 +124,7 @@ function App() {
         <Route path="/ocr/:id" element={<OCRDocumentDetail />} />
         <Route path="/banking" element={<BankConnections />} />
         <Route path="/banking/transactions" element={<BankTransactions />} />
+        <Route path="/banking/import" element={<ImportStatement />} />
         <Route path="/accounting" element={<AccountingHub />} />
         <Route path="/accounting/chart-of-accounts" element={<ChartOfAccounts />} />
         <Route path="/accounting/journal-entries" element={<JournalEntries />} />

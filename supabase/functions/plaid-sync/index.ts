@@ -73,13 +73,14 @@ Deno.serve(async (req) => {
       .from("bank_connections")
       .select("id")
       .eq("business_id", business_id)
+      .eq("provider", "plaid") // manual (statement import) connections have no Plaid login to sync
       .eq("status", "active")
     if (connection_id) connQuery = connQuery.eq("id", connection_id)
     const { data: connections, error: connError } = await connQuery
     console.log("plaid-sync connections found:", (connections || []).length, connError?.message ?? "")
     if (connError) return json({ error: "Could not load bank connections." }, 500)
     if (!connections || connections.length === 0) {
-      return json({ synced: false, reason: "No active bank connection found for this business." })
+      return json({ synced: false, reason: "Nothing to sync. Statement imports are added with Import a statement, and Plaid banks sync here." })
     }
 
     let added = 0
