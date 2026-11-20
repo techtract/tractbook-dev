@@ -68,16 +68,16 @@ export default function Verify2FA() {
   if (!ready) {
     return (
       <div className="tb-auth min-h-screen flex items-center justify-center">
-        <p className="text-body text-sm">Loading...</p>
+        <p className="text-sm text-white/85">Loading...</p>
       </div>
     )
   }
 
   return (
     <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
-      <Wordmark variant="light" className="mb-10" />
-      <h1 className="text-2xl mb-1">Two-step verification</h1>
-      <p className="text-body text-sm mb-6">Open your authenticator app and enter the 6-digit code for Tractbook.</p>
+      <Wordmark variant="light" className="block mx-auto mb-10" />
+      <h1 className="text-2xl mb-1 text-center">Two-step verification</h1>
+      <p className="text-sm mb-6 text-center text-white/85">Open your authenticator app and enter the 6-digit code for Tractbook.</p>
       <form onSubmit={handleSubmit}>
         <label htmlFor="code" className="block text-[13px] font-semibold mb-1.5">6-digit code</label>
         <input
@@ -90,7 +90,7 @@ export default function Verify2FA() {
           onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
           className="w-full min-h-[52px] rounded-xl border-[1.5px] border-brand-blue-light px-4 text-xl tracking-widest text-center bg-white"
         />
-        {error && <p role="alert" className="text-sm text-[#b3312c] mt-2">{error}</p>}
+        {error && <p role="alert" className="text-sm text-red-500 mt-2">{error}</p>}
         <button
           type="submit"
           disabled={busy || code.length !== 6}
@@ -99,7 +99,7 @@ export default function Verify2FA() {
           {busy ? "Checking..." : "Continue"}
         </button>
       </form>
-      <button type="button" onClick={useDifferentAccount} className="mt-4 min-h-11 text-sm font-semibold text-brand-blue underline">
+      <button type="button" onClick={useDifferentAccount} className="mt-4 mx-auto block min-h-11 text-sm font-semibold text-white underline underline-offset-2">
         Use a different account
       </button>
     </div>

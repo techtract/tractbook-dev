@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Wordmark } from "../../components/ui/Wordmark"
+import GoogleButton from "../../components/ui/GoogleButton"
 import { useNavigate } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 
@@ -100,9 +101,9 @@ export default function SignUp() {
 
   return (
     <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
-      <Wordmark variant="light" className="mb-10" />
-      <h1 className="text-2xl font-bold mb-1">Financial clarity starts here</h1>
-      <p className="text-gray-500 text-sm mb-8">
+      <Wordmark variant="light" className="block mx-auto mb-10" />
+      <h1 className="text-2xl font-bold mb-1 text-center">Financial clarity starts here</h1>
+      <p className="text-gray-500 text-sm mb-8 text-center">
         Tractbook helps freelancers, consultants, and small businesses around the world simplify their finances
       </p>
 
@@ -158,12 +159,7 @@ export default function SignUp() {
         <div className="flex-1 h-px bg-gray-200" />
       </div>
 
-      <button
-        onClick={handleGoogleSignUp}
-        className="w-full mb-3 btn-glass btn-glass-primary"
-      >
-        Sign up with Google
-      </button>
+      <GoogleButton label="Sign up with Google" onClick={handleGoogleSignUp} />
 
       <p className="text-center text-xs text-gray-500 mt-4">
         By signing up, you are indicating that you have read and agree to the{" "}
@@ -173,10 +169,8 @@ export default function SignUp() {
 
       <p className="text-center text-sm mt-6">
         Already have an account?{" "}
-        <a href="/login" className="text-blue-600 font-medium">Sign in now.</a>
+        <a href="/login" className="text-blue-600 font-medium underline underline-offset-2">Sign in now.</a>
       </p>
     </div>
   )
 }
-
-

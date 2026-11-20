@@ -1,5 +1,6 @@
-﻿import { useState } from "react"
+import { useState } from "react"
 import { Wordmark } from "../../components/ui/Wordmark"
+import GoogleButton from "../../components/ui/GoogleButton"
 import { useNavigate } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 export default function SignIn() {
@@ -49,11 +50,23 @@ export default function SignIn() {
       },
     })
   }
+
+  async function handleGoogleSignIn() {
+    setError(null)
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      },
+    })
+    if (oauthError) setError(oauthError.message)
+  }
+
   return (
     <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
-      <Wordmark variant="light" className="mb-10" />
-      <h1 className="text-2xl font-bold mb-1">Welcome back</h1>
-      <p className="text-gray-500 text-sm mb-8">
+      <Wordmark variant="light" className="block mx-auto mb-10" />
+      <h1 className="text-2xl font-bold mb-1 text-center">Welcome back</h1>
+      <p className="text-gray-500 text-sm mb-8 text-center">
         Sign in to continue to Tractbook
       </p>
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -86,7 +99,7 @@ export default function SignIn() {
             className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:border-blue-600"
           />
           <div className="text-right mt-1">
-            <a href="/forgot-password" className="text-blue-600 text-sm">
+            <a href="/forgot-password" className="text-blue-600 text-sm underline underline-offset-2">
               Forgot password?
             </a>
           </div>
@@ -100,9 +113,18 @@ export default function SignIn() {
           {loading ? "Signing in..." : "Sign in"}
         </button>
       </form>
+
+      <div className="flex items-center gap-3 my-5">
+        <div className="flex-1 h-px bg-gray-200" />
+        <span className="text-gray-400 text-sm">or</span>
+        <div className="flex-1 h-px bg-gray-200" />
+      </div>
+
+      <GoogleButton label="Sign in with Google" onClick={handleGoogleSignIn} />
+
       <p className="text-center text-sm mt-6">
         Don't have an account?{" "}
-        <a href="/sign-up" className="text-blue-600 font-medium">Sign up now.</a>
+        <a href="/sign-up" className="text-blue-600 font-medium underline underline-offset-2">Sign up now.</a>
       </p>
     </div>
   )
