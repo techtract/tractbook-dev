@@ -135,11 +135,11 @@ export default function AutoLock() {
 
   // Rendered on <body>, outside #root, so the desktop phone-frame styles do not shrink it.
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Tractbook is locked" className="fixed inset-0 z-[100] bg-white flex overflow-y-auto">
+    <div role="dialog" aria-modal="true" aria-label="Tractbook is locked" className="tb-auth tb-lock fixed inset-0 z-[100] flex overflow-y-auto">
       <div className="m-auto w-full max-w-[24rem] px-6 py-10">
-        <Wordmark variant="dark" className="mb-8" />
-        <h1 className="text-2xl font-bold mb-1">Tractbook is locked</h1>
-        <p className="text-body text-sm mb-6">
+        <Wordmark variant="light" className="block mx-auto mb-8" />
+        <h1 className="text-2xl font-bold mb-1 text-center">Tractbook is locked</h1>
+        <p className="text-body text-sm mb-6 text-center">
           You were away for a while, so we locked it to keep your books safe.
         </p>
         {who.hasPassword ? (
@@ -155,7 +155,7 @@ export default function AutoLock() {
               onChange={(e) => setPassword(e.target.value)}
               className="w-full min-h-[52px] rounded-xl border-[1.5px] border-brand-blue-light px-4 text-base"
             />
-            {error && <p role="alert" className="text-sm text-[#b3312c] mt-2">{error}</p>}
+            {error && <p role="alert" className="text-sm text-red-500 mt-2">{error}</p>}
             <button type="submit" disabled={checking || !password} className="mt-4 w-full min-h-[52px] disabled:opacity-60 btn-glass btn-glass-primary">
               {checking ? "Checking..." : "Unlock"}
             </button>

@@ -120,7 +120,7 @@ h1, h2, h3 {
   .tb-sidebar {
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
-    background: linear-gradient(175deg, #00041f 0%, #06218a 32%, #0d44da 68%, #1f6a52 112%);
+    background: radial-gradient(420px 320px at 100% 0%, rgba(82, 184, 70, 0.22), transparent 65%), radial-gradient(520px 520px at 0% 100%, rgba(13, 68, 218, 0.6), transparent 65%), radial-gradient(420px 420px at 100% 100%, rgba(46, 112, 83, 0.55), transparent 65%), radial-gradient(360px 360px at 40% 62%, rgba(0, 45, 248, 0.18), transparent 70%), #000000;
   }
   .app-main .h-screen {
     height: auto;
