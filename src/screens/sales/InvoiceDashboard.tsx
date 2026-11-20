@@ -1,10 +1,12 @@
 import AppHeader from "../../components/AppHeader"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 import BottomNav from "../../components/BottomNav"
 import { invoiceState, invoiceStatusInfo } from "../../lib/documentStatus"
 import { PAGE_SIZE, Pager, ROW, StatusPill, TABLE_WRAP, TD, TH, paginate, toneFor } from "../../components/ui/TableBits"
+import { ProgressStrip, SearchBox, StatCard, ToolbarButton } from "../../components/ui/ListBits"
+import { DATE_RANGES, type DateRange, downloadCsv, inDateRange, money, printTable } from "../../lib/listTools"
 
 interface InvoiceRow {
   id: string
@@ -16,7 +18,22 @@ interface InvoiceRow {
   customer_name: string
 }
 
-type Filter = "all" | "draft" | "sent" | "overdue" | "paid"
+type Filter = "all" | "draft" | "sent" | "overdue" | "paid" | "void"
+
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Draft" },
+  { value: "sent", label: "Not paid" },
+  { value: "overdue", label: "Overdue" },
+  { value: "paid", label: "Paid" },
+  { value: "void", label: "Void" },
+]
+
+function matchesFilter(i: InvoiceRow, f: Filter): boolean {
+  if (f === "all") return true
+  if (f === "overdue") return invoiceState(i.status, i.due_date) === "overdue"
+  return i.status === f
+}
 
 export default function InvoiceDashboard() {
   const navigate = useNavigate()
@@ -24,6 +41,9 @@ export default function InvoiceDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>("all")
+  const [search, setSearch] = useState("")
+  const [range, setRange] = useState<DateRange>("all")
+  const [selected, setSelected] = useState<Set<string>>(new Set())
   const [page, setPage] = useState(0)
 
   useEffect(() => {
@@ -81,25 +101,91 @@ export default function InvoiceDashboard() {
     setLoading(false)
   }
 
-  const filtered = invoices.filter((i) => {
-    if (filter === "all") return true
-    if (filter === "overdue") return invoiceState(i.status, i.due_date) === "overdue"
-    return i.status === filter
-  })
+  // The cards and chip counts follow the date range; the table also follows the chip and the search.
+  const inRange = useMemo(() => invoices.filter((i) => inDateRange(i.invoice_date, range)), [invoices, range])
 
-  const draftTotal = invoices.filter((i) => i.status === "draft").reduce((s, i) => s + i.total, 0)
-  const notPaidTotal = invoices
-    .filter((i) => i.status === "sent")
-    .reduce((s, i) => s + i.total, 0)
-  const paidTotal = invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.total, 0)
-  const overdueInvoices = invoices.filter((i) => invoiceState(i.status, i.due_date) === "overdue")
-  const overdueTotal = overdueInvoices.reduce((s, i) => s + i.total, 0)
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return inRange.filter((i) => {
+      if (!matchesFilter(i, filter)) return false
+      if (!q) return true
+      const info = invoiceStatusInfo(i.status, i.due_date)
+      return (
+        i.customer_name.toLowerCase().includes(q) ||
+        i.invoice_number.toLowerCase().includes(q) ||
+        info.text.toLowerCase().includes(q) ||
+        i.total.toFixed(2).includes(q)
+      )
+    })
+  }, [inRange, filter, search])
 
-  const overdueCount = overdueInvoices.length
+  const totalOf = (f: Filter) => inRange.filter((i) => matchesFilter(i, f)).reduce((s, i) => s + i.total, 0)
+  const countOf = (f: Filter) => inRange.filter((i) => matchesFilter(i, f)).length
+
+  const draftTotal = totalOf("draft")
+  const notPaidTotal = totalOf("sent")
+  const overdueTotal = totalOf("overdue")
+  const paidTotal = totalOf("paid")
+
+  // Void invoices are not money owed or earned, so they stay out of the shares.
+  const liveTotal = draftTotal + notPaidTotal + paidTotal
+  const share = (n: number) => (liveTotal > 0 ? n / liveTotal : 0)
+  const billed = notPaidTotal + paidTotal // everything actually sent to customers
+
+  const overdueCount = invoices.filter((i) => invoiceState(i.status, i.due_date) === "overdue").length
   const dueSoonCount = invoices.filter((i) => {
     const info = invoiceStatusInfo(i.status, i.due_date)
     return info.state === "sent" && (info.text.startsWith("Due in") || info.text === "Due today")
   }).length
+
+  const selectedRows = filtered.filter((i) => selected.has(i.id))
+  const actionRows = selectedRows.length > 0 ? selectedRows : filtered
+  const allFilteredSelected = filtered.length > 0 && filtered.every((i) => selected.has(i.id))
+
+  function toggleOne(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function toggleAll() {
+    setSelected(allFilteredSelected ? new Set() : new Set(filtered.map((i) => i.id)))
+  }
+
+  function chooseFilter(f: Filter) {
+    setFilter((cur) => (cur === f ? "all" : f))
+    setPage(0)
+  }
+
+  const HEADERS = ["Date", "No.", "Customer", "Amount", "Status", "Due"]
+  const tableRows = (rows: InvoiceRow[]) =>
+    rows.map((i) => [
+      i.invoice_date,
+      i.invoice_number,
+      i.customer_name,
+      i.total.toFixed(2),
+      invoiceStatusInfo(i.status, i.due_date).text,
+      i.due_date || "",
+    ])
+
+  function handlePrint() {
+    const total = actionRows.reduce((s, i) => s + i.total, 0)
+    const ok = printTable(
+      "Invoices",
+      `${actionRows.length} invoice${actionRows.length === 1 ? "" : "s"} · total ${money(total)} · printed ${new Date().toLocaleDateString()}`,
+      HEADERS,
+      tableRows(actionRows).map((r) => [r[0], r[1], r[2], `$${r[3]}`, r[4], r[5]]),
+      [3]
+    )
+    if (!ok) setError("Your browser blocked the print window. Allow pop-ups for this site and try again.")
+  }
+
+  function handleExport() {
+    downloadCsv(`invoices-${new Date().toISOString().slice(0, 10)}.csv`, HEADERS, tableRows(actionRows))
+  }
 
   return (
     <div className="h-screen glass-screen flex flex-col max-w-sm tb-wide mx-auto overflow-hidden">
@@ -176,39 +262,65 @@ export default function InvoiceDashboard() {
           <span className="text-blue-700 text-lg font-bold">+</span>
           <span className="text-[11px] font-semibold text-gray-600 text-center md:text-[13px]">New invoice</span>
         </button>
-        <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#969696] rounded-xl p-3 md:w-auto md:p-4 md:bg-white">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Draft</p>
-          <p className="text-sm font-bold md:text-[24px]">${draftTotal.toFixed(2)}</p>
-        </div>
-        <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#e5a000] rounded-xl p-3 md:w-auto md:p-4 md:bg-white">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Not paid</p>
-          <p className="text-sm font-bold md:text-[24px]">${notPaidTotal.toFixed(2)}</p>
-        </div>
-        <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#bb433e] rounded-xl p-3 md:w-auto md:p-4 md:bg-white">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Overdue</p>
-          <p className="text-sm font-bold md:text-[24px]">${overdueTotal.toFixed(2)}</p>
-        </div>
-        <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#52b846] bg-blue-50 rounded-xl p-3 md:w-auto md:p-4">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Paid</p>
-          <p className="text-sm font-bold md:text-[24px]">${paidTotal.toFixed(2)}</p>
-        </div>
+        <StatCard label="Draft" amount={draftTotal} count={countOf("draft")} share={share(draftTotal)} color="#969696" active={filter === "draft"} onClick={() => chooseFilter("draft")} />
+        <StatCard label="Not paid" amount={notPaidTotal} count={countOf("sent")} share={share(notPaidTotal)} color="#e5a000" active={filter === "sent"} onClick={() => chooseFilter("sent")} />
+        <StatCard label="Overdue" amount={overdueTotal} count={countOf("overdue")} share={share(overdueTotal)} color="#bb433e" active={filter === "overdue"} onClick={() => chooseFilter("overdue")} />
+        <StatCard label="Paid" amount={paidTotal} count={countOf("paid")} share={share(paidTotal)} color="#52b846" active={filter === "paid"} onClick={() => chooseFilter("paid")} />
+      </div>
+
+      {billed > 0 && (
+        <ProgressStrip
+          title="Collected so far"
+          share={paidTotal / billed}
+          color="#52b846"
+          caption={`${money(paidTotal)} paid of ${money(billed)} sent to customers. ${money(notPaidTotal)} still to collect${overdueTotal > 0 ? `, ${money(overdueTotal)} of it overdue` : ""}.`}
+        />
+      )}
+
+      <div className="flex flex-wrap gap-2 mb-3">
+        <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(0) }} placeholder="Search customer, number, status or amount" />
+        <select
+          value={range}
+          onChange={(e) => { setRange(e.target.value as DateRange); setPage(0) }}
+          aria-label="Date range"
+          className="shrink-0 border border-gray-300 rounded-lg px-2 py-2 text-xs font-semibold text-gray-700 bg-white"
+        >
+          {DATE_RANGES.map((r) => (
+            <option key={r.value} value={r.value}>{r.label}</option>
+          ))}
+        </select>
+        <ToolbarButton onClick={handlePrint} disabled={actionRows.length === 0}>
+          Print{selectedRows.length > 0 ? ` (${selectedRows.length})` : ""}
+        </ToolbarButton>
+        <ToolbarButton onClick={handleExport} disabled={actionRows.length === 0}>
+          Export CSV{selectedRows.length > 0 ? ` (${selectedRows.length})` : ""}
+        </ToolbarButton>
       </div>
 
       <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
-        {(["all", "draft", "sent", "overdue", "paid"] as Filter[]).map((f) => (
+        {FILTERS.map((f) => (
           <button
-            key={f}
-            onClick={() => { setFilter(f); setPage(0) }}
+            key={f.value}
+            onClick={() => { setFilter(f.value); setPage(0) }}
             className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border ${
-              filter === f
+              filter === f.value
                 ? "bg-gray-900 text-white border-gray-900"
                 : "border-gray-300 text-gray-700"
             }`}
           >
-            {f === "sent" ? "Not paid" : f.charAt(0).toUpperCase() + f.slice(1)}
+            {f.label} <span className="opacity-60">{f.value === "all" ? inRange.length : countOf(f.value)}</span>
           </button>
         ))}
       </div>
+
+      {selectedRows.length > 0 && (
+        <div className="flex items-center justify-between mb-3 px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-800">
+          <span>
+            <b>{selectedRows.length}</b> selected &middot; {money(selectedRows.reduce((s, i) => s + i.total, 0))}
+          </span>
+          <button onClick={() => setSelected(new Set())} className="font-semibold underline">Clear</button>
+        </div>
+      )}
 
       <button
         onClick={() => navigate("/invoices/new")}
@@ -224,7 +336,7 @@ export default function InvoiceDashboard() {
       ) : filtered.length === 0 ? (
         <div className="text-center py-12">
           <p className="text-gray-500 text-sm mb-1">
-            {invoices.length === 0 ? "No invoices yet." : "No invoices match this filter."}
+            {invoices.length === 0 ? "No invoices yet." : "No invoices match these filters."}
           </p>
           {invoices.length === 0 && (
             <p className="text-gray-400 text-xs">Convert an accepted estimate, or create an invoice directly.</p>
@@ -236,6 +348,9 @@ export default function InvoiceDashboard() {
           <table className="w-full">
             <thead>
               <tr>
+                <th className={`${TH} w-8`}>
+                  <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll} aria-label="Select all" />
+                </th>
                 <th className={TH}>Date</th>
                 <th className={TH}>No.</th>
                 <th className={TH}>Customer</th>
@@ -250,6 +365,9 @@ export default function InvoiceDashboard() {
                 const info = invoiceStatusInfo(i.status, i.due_date)
                 return (
                   <tr key={i.id} onClick={() => navigate(`/invoices/${i.id}`)} className={ROW}>
+                    <td className={TD} onClick={(ev) => ev.stopPropagation()}>
+                      <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggleOne(i.id)} aria-label={`Select ${i.invoice_number}`} />
+                    </td>
                     <td className={`${TD} whitespace-nowrap`}>{i.invoice_date}</td>
                     <td className={`${TD} whitespace-nowrap`}>{i.invoice_number}</td>
                     <td className={`${TD} font-semibold`}>{i.customer_name}</td>
@@ -257,7 +375,9 @@ export default function InvoiceDashboard() {
                     <td className={TD}><StatusPill tone={toneFor(info.state, info.text)}>{info.text}</StatusPill></td>
                     <td className={`${TD} whitespace-nowrap text-gray-600`}>{i.due_date || "-"}</td>
                     <td className={`${TD} text-right`}>
-                      <span className="text-[13px] font-semibold text-blue-700">View / Edit</span>
+                      <span className="text-[13px] font-semibold text-blue-700">
+                        {i.status === "draft" ? "View / Edit" : "View"}
+                      </span>
                     </td>
                   </tr>
                 )
@@ -296,6 +416,3 @@ export default function InvoiceDashboard() {
     </div>
   )
 }
-
-
-

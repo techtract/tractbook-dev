@@ -309,7 +309,7 @@ export default function EstimateDetail() {
         <p className="text-xs text-body ml-12 mb-2">
           Created {new Date(estimate.created_at).toLocaleDateString()}
         </p>
-        {!isConverted && !readOnly && (
+        {!isConverted && !isAccepted && !isDeclined && !readOnly && (
           <div className="ml-12">
             <button onClick={() => navigate(`/estimates/${id}/edit`)} className={btnOutline}>
               Edit draft
@@ -323,7 +323,7 @@ export default function EstimateDetail() {
         <p className="text-xs text-body ml-12 mb-2">
           {estimate.sent_at ? `Last sent: ${new Date(estimate.sent_at).toLocaleDateString()}` : "Last sent: Never"}
         </p>
-        {!readOnly && <div className="flex gap-2 mt-1">
+        {!readOnly && !isConverted && !isDeclined && <div className="flex gap-2 mt-1">
           {isDraft && (
             <button onClick={handleMarkSent} className={`${btnSoft} flex-1`}>
               Mark as sent

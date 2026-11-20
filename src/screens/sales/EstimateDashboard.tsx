@@ -1,10 +1,12 @@
 import AppHeader from "../../components/AppHeader"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 import BottomNav from "../../components/BottomNav"
 import { estimateStatusInfo } from "../../lib/documentStatus"
 import { PAGE_SIZE, Pager, ROW, StatusPill, TABLE_WRAP, TD, TH, paginate, toneFor } from "../../components/ui/TableBits"
+import { ProgressStrip, SearchBox, StatCard, ToolbarButton } from "../../components/ui/ListBits"
+import { DATE_RANGES, type DateRange, downloadCsv, inDateRange, money, printTable } from "../../lib/listTools"
 
 interface EstimateRow {
   id: string
@@ -17,7 +19,23 @@ interface EstimateRow {
   business_line_category: string | null
 }
 
-type Filter = "all" | "draft" | "sent" | "accepted"
+type Filter = "all" | "draft" | "sent" | "accepted" | "declined" | "expired" | "converted"
+
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Draft" },
+  { value: "sent", label: "Sent" },
+  { value: "accepted", label: "Accepted" },
+  { value: "declined", label: "Declined" },
+  { value: "expired", label: "Expired" },
+  { value: "converted", label: "Converted" },
+]
+
+/** The state a row belongs to for filtering. "Expiring soon" is still a sent estimate. */
+function stateOf(e: EstimateRow): string {
+  const info = estimateStatusInfo(e.status, e.due_date)
+  return info.state === "expiring" ? "sent" : info.state
+}
 
 export default function EstimateDashboard() {
   const navigate = useNavigate()
@@ -25,6 +43,9 @@ export default function EstimateDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>("all")
+  const [search, setSearch] = useState("")
+  const [range, setRange] = useState<DateRange>("all")
+  const [selected, setSelected] = useState<Set<string>>(new Set())
   const [showKlaraBanner, setShowKlaraBanner] = useState(true)
   const [classifyingId, setClassifyingId] = useState<string | null>(null)
   const [page, setPage] = useState(0)
@@ -103,17 +124,89 @@ export default function EstimateDashboard() {
     )
   }
 
-  const filtered = estimates.filter((e) => filter === "all" || e.status === filter)
+  // Everything below the date range: the cards and chip counts follow the range, the table also follows chip and search.
+  const inRange = useMemo(() => estimates.filter((e) => inDateRange(e.estimate_date, range)), [estimates, range])
 
-  const draftTotal = estimates.filter((e) => e.status === "draft").reduce((s, e) => s + e.total, 0)
-  const sentTotal = estimates.filter((e) => e.status === "sent").reduce((s, e) => s + e.total, 0)
-  const acceptedTotal = estimates.filter((e) => e.status === "accepted").reduce((s, e) => s + e.total, 0)
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return inRange.filter((e) => {
+      if (filter !== "all" && stateOf(e) !== filter) return false
+      if (!q) return true
+      const info = estimateStatusInfo(e.status, e.due_date)
+      return (
+        e.customer_name.toLowerCase().includes(q) ||
+        e.estimate_number.toLowerCase().includes(q) ||
+        info.text.toLowerCase().includes(q) ||
+        (e.business_line_category || "").toLowerCase().includes(q) ||
+        e.total.toFixed(2).includes(q)
+      )
+    })
+  }, [inRange, filter, search])
+
+  const sum = (state: string) => inRange.filter((e) => stateOf(e) === state).reduce((s, e) => s + e.total, 0)
+  const count = (state: string) => inRange.filter((e) => stateOf(e) === state).length
+  const allTotal = inRange.reduce((s, e) => s + e.total, 0)
+  const share = (state: string) => (allTotal > 0 ? sum(state) / allTotal : 0)
+
+  // Win rate: of the estimates that have a final answer, how many said yes (accepted, or already turned into an invoice).
+  const won = count("accepted") + count("converted")
+  const decided = won + count("declined") + count("expired")
 
   const expiringSoonCount = estimates.filter((e) => {
     if (e.status !== "sent" || !e.due_date) return false
     const info = estimateStatusInfo(e.status, e.due_date)
     return info.state === "expiring" || info.state === "expired"
   }).length
+
+  const selectedRows = filtered.filter((e) => selected.has(e.id))
+  const actionRows = selectedRows.length > 0 ? selectedRows : filtered
+  const allFilteredSelected = filtered.length > 0 && filtered.every((e) => selected.has(e.id))
+
+  function toggleOne(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function toggleAll() {
+    setSelected(allFilteredSelected ? new Set() : new Set(filtered.map((e) => e.id)))
+  }
+
+  function chooseFilter(f: Filter) {
+    setFilter((cur) => (cur === f ? "all" : f))
+    setPage(0)
+  }
+
+  const tableRows = (rows: EstimateRow[]) =>
+    rows.map((e) => [
+      e.estimate_date,
+      e.estimate_number,
+      e.customer_name,
+      e.total.toFixed(2),
+      estimateStatusInfo(e.status, e.due_date).text,
+      e.due_date || "",
+      e.business_line_category || "",
+    ])
+  const HEADERS = ["Date", "No.", "Customer", "Amount", "Status", "Valid until", "Category"]
+
+  function handlePrint() {
+    const total = actionRows.reduce((s, e) => s + e.total, 0)
+    const ok = printTable(
+      "Estimates",
+      `${actionRows.length} estimate${actionRows.length === 1 ? "" : "s"} · total ${money(total)} · printed ${new Date().toLocaleDateString()}`,
+      HEADERS,
+      tableRows(actionRows).map((r) => [r[0], r[1], r[2], `$${r[3]}`, r[4], r[5], r[6]]),
+      [3]
+    )
+    if (!ok) setError("Your browser blocked the print window. Allow pop-ups for this site and try again.")
+  }
+
+  function handleExport() {
+    downloadCsv(`estimates-${new Date().toISOString().slice(0, 10)}.csv`, HEADERS, tableRows(actionRows))
+  }
 
   return (
     <div className="h-screen glass-screen flex flex-col max-w-sm tb-wide mx-auto overflow-hidden">
@@ -174,7 +267,7 @@ export default function EstimateDashboard() {
         </button>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto mb-4 pb-1 md:grid md:grid-cols-4 md:gap-4 md:overflow-visible md:mb-6">
+      <div className="flex gap-2 overflow-x-auto mb-4 pb-1 md:grid md:grid-cols-3 lg:grid-cols-6 md:gap-4 md:overflow-visible md:mb-6">
         <button
           onClick={() => navigate("/estimates/new")}
           className="shrink-0 w-28 border border-dashed border-gray-300 rounded-xl p-3 flex flex-col items-center justify-center gap-1 md:w-auto md:min-h-[96px] md:bg-white"
@@ -182,35 +275,69 @@ export default function EstimateDashboard() {
           <span className="text-blue-700 text-lg font-bold">+</span>
           <span className="text-[11px] font-semibold text-gray-600 text-center md:text-[13px]">New estimate</span>
         </button>
-        <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#74b66c] rounded-xl p-3 md:w-auto md:p-4 md:bg-white">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Draft</p>
-          <p className="text-sm font-bold md:text-[24px]">${draftTotal.toFixed(2)}</p>
-        </div>
-        <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#52b846] rounded-xl p-3 md:w-auto md:p-4 md:bg-white">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Sent</p>
-          <p className="text-sm font-bold md:text-[24px]">${sentTotal.toFixed(2)}</p>
-        </div>
-        <div className="shrink-0 w-28 border border-gray-200 border-t-4 border-t-[#002df8] bg-blue-50 rounded-xl p-3 md:w-auto md:p-4">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase mb-1 md:text-[12px]">Accepted</p>
-          <p className="text-sm font-bold md:text-[24px]">${acceptedTotal.toFixed(2)}</p>
-        </div>
+        <StatCard label="Draft" amount={sum("draft")} count={count("draft")} share={share("draft")} color="#969696" active={filter === "draft"} onClick={() => chooseFilter("draft")} />
+        <StatCard label="Sent" amount={sum("sent")} count={count("sent")} share={share("sent")} color="#e5a000" active={filter === "sent"} onClick={() => chooseFilter("sent")} />
+        <StatCard label="Accepted" amount={sum("accepted")} count={count("accepted")} share={share("accepted")} color="#52b846" active={filter === "accepted"} onClick={() => chooseFilter("accepted")} />
+        <StatCard label="Declined" amount={sum("declined")} count={count("declined")} share={share("declined")} color="#bb433e" active={filter === "declined"} onClick={() => chooseFilter("declined")} />
+        <StatCard label="Expired" amount={sum("expired")} count={count("expired")} share={share("expired")} color="#7a7a7a" active={filter === "expired"} onClick={() => chooseFilter("expired")} />
       </div>
 
-      <div className="flex gap-2 mb-4">
-        {(["all", "draft", "sent", "accepted"] as Filter[]).map((f) => (
-          <button
-            key={f}
-            onClick={() => { setFilter(f); setPage(0) }}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
-              filter === f
-                ? "bg-gray-900 text-white border-gray-900"
-                : "border-gray-300 text-gray-700"
-            }`}
-          >
-            {f.charAt(0).toUpperCase() + f.slice(1)}
-          </button>
-        ))}
+      {decided > 0 && (
+        <ProgressStrip
+          title="Win rate"
+          share={won / decided}
+          color="#52b846"
+          caption={`${won} of ${decided} estimates with a final answer were accepted or turned into invoices.`}
+        />
+      )}
+
+      <div className="flex flex-wrap gap-2 mb-3">
+        <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(0) }} placeholder="Search customer, number, status or amount" />
+        <select
+          value={range}
+          onChange={(e) => { setRange(e.target.value as DateRange); setPage(0) }}
+          aria-label="Date range"
+          className="shrink-0 border border-gray-300 rounded-lg px-2 py-2 text-xs font-semibold text-gray-700 bg-white"
+        >
+          {DATE_RANGES.map((r) => (
+            <option key={r.value} value={r.value}>{r.label}</option>
+          ))}
+        </select>
+        <ToolbarButton onClick={handlePrint} disabled={actionRows.length === 0}>
+          Print{selectedRows.length > 0 ? ` (${selectedRows.length})` : ""}
+        </ToolbarButton>
+        <ToolbarButton onClick={handleExport} disabled={actionRows.length === 0}>
+          Export CSV{selectedRows.length > 0 ? ` (${selectedRows.length})` : ""}
+        </ToolbarButton>
       </div>
+
+      <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
+        {FILTERS.map((f) => {
+          const n = f.value === "all" ? inRange.length : count(f.value)
+          return (
+            <button
+              key={f.value}
+              onClick={() => { setFilter(f.value); setPage(0) }}
+              className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border ${
+                filter === f.value
+                  ? "bg-gray-900 text-white border-gray-900"
+                  : "border-gray-300 text-gray-700"
+              }`}
+            >
+              {f.label} <span className="opacity-60">{n}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {selectedRows.length > 0 && (
+        <div className="flex items-center justify-between mb-3 px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-800">
+          <span>
+            <b>{selectedRows.length}</b> selected &middot; {money(selectedRows.reduce((s, e) => s + e.total, 0))}
+          </span>
+          <button onClick={() => setSelected(new Set())} className="font-semibold underline">Clear</button>
+        </div>
+      )}
 
       <button
         onClick={() => navigate("/estimates/new")}
@@ -226,7 +353,7 @@ export default function EstimateDashboard() {
       ) : filtered.length === 0 ? (
         <div className="text-center py-12">
           <p className="text-gray-500 text-sm mb-1">
-            {estimates.length === 0 ? "No estimates yet." : "No estimates match this filter."}
+            {estimates.length === 0 ? "No estimates yet." : "No estimates match these filters."}
           </p>
           {estimates.length === 0 && (
             <p className="text-gray-400 text-xs">Create your first estimate to get started.</p>
@@ -238,6 +365,9 @@ export default function EstimateDashboard() {
           <table className="w-full">
             <thead>
               <tr>
+                <th className={`${TH} w-8`}>
+                  <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll} aria-label="Select all" />
+                </th>
                 <th className={TH}>Date</th>
                 <th className={TH}>No.</th>
                 <th className={TH}>Customer</th>
@@ -252,11 +382,14 @@ export default function EstimateDashboard() {
                 const info = estimateStatusInfo(e.status, e.due_date)
                 return (
                   <tr key={e.id} onClick={() => navigate(`/estimates/${e.id}`)} className={ROW}>
+                    <td className={TD} onClick={(ev) => ev.stopPropagation()}>
+                      <input type="checkbox" checked={selected.has(e.id)} onChange={() => toggleOne(e.id)} aria-label={`Select ${e.estimate_number}`} />
+                    </td>
                     <td className={`${TD} whitespace-nowrap`}>{e.estimate_date}</td>
                     <td className={`${TD} whitespace-nowrap`}>{e.estimate_number}</td>
                     <td className={`${TD} font-semibold`}>{e.customer_name}</td>
                     <td className={`${TD} text-right font-semibold whitespace-nowrap`}>${e.total.toFixed(2)}</td>
-                    <td className={TD}><StatusPill tone={toneFor(info.state, info.text)}>{info.text}</StatusPill></td>
+                    <td className={TD}><StatusPill tone={toneFor(info.state === "declined" ? "void" : info.state, info.text)}>{info.text}</StatusPill></td>
                     <td className={TD}>
                       {e.business_line_category ? (
                         <span className="text-[12px] font-semibold bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full">{e.business_line_category}</span>
@@ -271,7 +404,9 @@ export default function EstimateDashboard() {
                       )}
                     </td>
                     <td className={`${TD} text-right`}>
-                      <span className="text-[13px] font-semibold text-blue-700">View / Edit</span>
+                      <span className="text-[13px] font-semibold text-blue-700">
+                        {e.status === "draft" ? "View / Edit" : "View"}
+                      </span>
                     </td>
                   </tr>
                 )
@@ -325,7 +460,3 @@ export default function EstimateDashboard() {
     </div>
   )
 }
-
-
-
-

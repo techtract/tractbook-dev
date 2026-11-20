@@ -59,6 +59,7 @@ export function invoiceBadge(status: string, dueDate: string | null, today: Date
 /** Estimates are "valid until" a date, so they expire; they are never overdue. */
 export function estimateStatusInfo(status: string, validUntil: string | null, today: Date = new Date()): StatusInfo {
   if (status === "accepted") return { state: "accepted", text: "Accepted", className: "text-brand-success-dark" }
+  if (status === "declined") return { state: "declined", text: "Declined", className: "text-gray-500" }
   if (status === "converted") return { state: "converted", text: "Converted", className: "text-gray-500" }
   if (status === "draft") return { state: "draft", text: "Draft", className: "text-gray-500" }
 

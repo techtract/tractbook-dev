@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
+import SentDialog from "../../components/ui/SentDialog"
 
 export default function SendInvoice() {
   const { id } = useParams<{ id: string }>()
@@ -11,6 +12,7 @@ export default function SendInvoice() {
   const [marking, setMarking] = useState(false)
   const [markError, setMarkError] = useState<string | null>(null)
   const [emailing, setEmailing] = useState(false)
+  const [done, setDone] = useState<"email" | "marked" | null>(null)
 
   useEffect(() => {
     load()
@@ -59,7 +61,7 @@ export default function SendInvoice() {
         setMarkError(result.error || "The email could not be sent. Please try again.")
         return
       }
-      navigate(`/invoices/${id}`)
+      setDone("email")
     } catch {
       setMarkError("The email could not be sent. Check your connection and try again.")
     } finally {
@@ -81,7 +83,7 @@ export default function SendInvoice() {
     setMarkError(null)
     const { data: updated, error: updError } = await supabase
       .from("invoices")
-      .update({ status: "sent", sent_at: new Date().toISOString() })
+      .update(invoice.status === "draft" ? { status: "sent", sent_at: new Date().toISOString() } : { sent_at: new Date().toISOString() })
       .eq("id", id)
       .select("id")
     if (updError || !updated || updated.length === 0) {
@@ -95,7 +97,7 @@ export default function SendInvoice() {
       detail: "Marked as sent",
     })
     setMarking(false)
-    navigate(`/invoices/${id}`)
+    setDone("marked")
   }
 
   if (!invoice) {
@@ -156,10 +158,26 @@ export default function SendInvoice() {
         <button onClick={() => navigate(`/invoices/${id}`)} className="flex-1 btn-glass btn-glass-neutral">
           Cancel
         </button>
-        <button onClick={handleMarkSent} disabled={marking} className="flex-1 btn-glass btn-glass-primary">
-          {marking ? "Saving..." : "Mark as sent"}
-        </button>
+        {invoice.status === "draft" && (
+          <button onClick={handleMarkSent} disabled={marking} className="flex-1 btn-glass btn-glass-primary">
+            {marking ? "Saving..." : "Mark as sent"}
+          </button>
+        )}
       </div>
+      {done && (
+        <SentDialog
+          title={done === "email" ? "Invoice sent!" : "Marked as sent"}
+          message={
+            done === "email"
+              ? `We emailed invoice ${invoice.invoice_number} to ${customerEmail || customerName}. ${customerName || "They"} can open it online from the link.`
+              : "The status is updated. No email was sent, so share it with your customer yourself."
+          }
+          primaryLabel="Back to invoice"
+          onPrimary={() => navigate(`/invoices/${id}`)}
+          secondaryLabel="Stay on this page"
+          onSecondary={() => { setDone(null); load() }}
+        />
+      )}
     </div>
   )
 }

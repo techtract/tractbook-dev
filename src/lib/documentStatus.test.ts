@@ -72,4 +72,9 @@ describe("estimateStatusInfo", () => {
     expect(estimateStatusInfo("draft", "2026-01-01", today).text).toBe("Draft")
     expect(estimateStatusInfo("converted", "2026-01-01", today).text).toBe("Converted")
   })
+  it("a declined or accepted estimate keeps its word, even past the valid-until date", () => {
+    expect(estimateStatusInfo("declined", "2026-01-01", today).text).toBe("Declined")
+    expect(estimateStatusInfo("declined", "2026-01-01", today).state).toBe("declined")
+    expect(estimateStatusInfo("accepted", "2026-01-01", today).text).toBe("Accepted")
+  })
 })
