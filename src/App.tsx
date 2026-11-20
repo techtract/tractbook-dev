@@ -9,6 +9,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import AuthOnlyRoute from "./components/AuthOnlyRoute";
 import AutoLock from "./components/AutoLock";
 import Welcome from "./screens/onboarding/Welcome";
+import BookDemo from "./screens/onboarding/BookDemo";
 import SignUp from "./screens/onboarding/SignUp";
 import SignIn from "./screens/onboarding/SignIn";
 import ForgotPassword from "./screens/onboarding/ForgotPassword";
@@ -68,6 +69,7 @@ function App() {
       {/* Public â€” no session required */}
       <Route path="/" element={<Welcome />} />
       <Route path="/sign-up" element={<SignUp />} />
+      <Route path="/book-a-demo" element={<BookDemo />} />
       <Route path="/login" element={<SignIn />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />

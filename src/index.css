@@ -264,13 +264,22 @@ button.no-press:active { transform: none; }
 }
 
 /* ---- Sign-in and sign-up: the dark Tractbook gradient from the opening screen ---- */
-body:has(.tb-auth) {
-  background: linear-gradient(120deg, #000514 0%, #031a7a 38%, #0d44da 62%, #1f6a52 100%) fixed;
+:root {
+  /* One blue-to-green for the opening page, sign-in, sign-up, two-step and the lock screen. */
+  --tb-gradient: radial-gradient(900px 520px at 88% 6%, rgba(82, 184, 70, 0.26), transparent 65%), radial-gradient(1100px 760px at 6% 108%, rgba(13, 68, 218, 0.55), transparent 62%), radial-gradient(900px 640px at 104% 100%, rgba(46, 112, 83, 0.6), transparent 62%), radial-gradient(800px 600px at 55% 72%, rgba(0, 45, 248, 0.22), transparent 70%), #000000;
 }
+body:has(.tb-auth),
+body:has(.tb-landing) {
+  background: var(--tb-gradient);
+  background-attachment: fixed;
+}
+.tb-landing { background: var(--tb-gradient); }
 .tb-auth {
   color: #ffffff;
   background: transparent;
 }
+.tb-auth .text-body { color: rgba(255, 255, 255, 0.82); }
+.tb-auth .text-brand-blue { color: #ffffff; }
 .tb-auth .text-gray-400,
 .tb-auth .text-gray-500,
 .tb-auth .text-gray-600,
@@ -299,7 +308,7 @@ body:has(.tb-auth) {
     min-height: 100vh;
   }
 }
-.tb-auth > img { align-self: flex-start; }
+.tb-auth > img { align-self: center; }
 
 /* ---- Onboarding steps on the same dark gradient: cards, chips, selects, pills, buttons ---- */
 .tb-auth select {
@@ -335,3 +344,9 @@ body:has(.tb-auth) {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
 }
 .tb-auth .border-t-blue-600 { border-top-color: #ffffff; }
+
+/* The lock screen: same gradient as sign-in, on top of everything (rendered on <body> by AutoLock). */
+.tb-lock {
+  background: var(--tb-gradient);
+  color: #ffffff;
+}
