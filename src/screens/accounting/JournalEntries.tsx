@@ -23,6 +23,23 @@ interface Entry {
   source: string
   status: "draft" | "posted" | "void"
   void_reason: string | null
+  reclassified_from: string | null
+}
+
+interface HistoryRow {
+  id: string
+  action: string
+  created_at: string
+  details: Record<string, unknown>
+}
+
+const ACTION_LABEL: Record<string, string> = {
+  "journal_entry.created": "Created",
+  "journal_entry.adjusted": "Adjusting entry created",
+  "journal_entry.posted": "Posted",
+  "journal_entry.void": "Voided",
+  "journal_entry.deleted": "Deleted",
+  "journal_entry.reclassified": "Reclassified",
 }
 
 const STATUS_TONE: Record<Entry["status"], Tone> = { draft: "neutral", posted: "success", void: "danger" }
@@ -52,13 +69,19 @@ export default function JournalEntries() {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [accounts, setAccounts] = useState<{ id: string; label: string }[]>([])
+  const [reclass, setReclass] = useState<string | null>(null)
+  const [fromAcc, setFromAcc] = useState("")
+  const [toAcc, setToAcc] = useState("")
+  const [reclassReason, setReclassReason] = useState("")
+  const [history, setHistory] = useState<HistoryRow[]>([])
 
   const load = useCallback(async () => {
     if (!acct.businessId) return
     const [e, l, a] = await Promise.all([
-      supabase.from("journal_entries").select("id, entry_number, entry_date, memo, source, status, void_reason").eq("business_id", acct.businessId).order("entry_date", { ascending: false }).order("entry_number", { ascending: false }),
+      supabase.from("journal_entries").select("id, entry_number, entry_date, memo, source, status, void_reason, reclassified_from").eq("business_id", acct.businessId).order("entry_date", { ascending: false }).order("entry_number", { ascending: false }),
       supabase.from("journal_lines").select("id, entry_id, account_id, debit, credit, description, sort_order").eq("business_id", acct.businessId).order("sort_order"),
-      supabase.from("chart_of_accounts").select("id, code, name").eq("business_id", acct.businessId),
+      supabase.from("chart_of_accounts").select("id, code, name, is_active").eq("business_id", acct.businessId).order("code"),
     ])
     if (e.error || l.error || a.error) setError("Could not load journal entries.")
     else {
@@ -66,6 +89,7 @@ export default function JournalEntries() {
       setEntries((e.data || []) as Entry[])
       setLines((l.data || []).map((r) => ({ ...(r as Line), debit: Number(r.debit), credit: Number(r.credit) })))
       setNames(Object.fromEntries((a.data || []).map((r) => [r.id as string, `${r.code} ${r.name}`])))
+      setAccounts((a.data || []).filter((r) => r.is_active).map((r) => ({ id: r.id as string, label: `${r.code} ${r.name}` })))
     }
     setLoading(false)
   }, [acct.businessId])
@@ -73,6 +97,22 @@ export default function JournalEntries() {
   useEffect(() => {
     if (!acct.loading) load()
   }, [acct.loading, load])
+
+  // Change history for the entry that is open. Only owners and admins can read the audit log.
+  useEffect(() => {
+    setHistory([])
+    if (!openId || !canEdit) return
+    let cancelled = false
+    supabase
+      .from("audit_logs")
+      .select("id, action, created_at, details")
+      .eq("record_id", openId)
+      .order("created_at", { ascending: false })
+      .then(({ data }) => {
+        if (!cancelled) setHistory((data || []) as HistoryRow[])
+      })
+    return () => { cancelled = true }
+  }, [openId, canEdit, entries])
 
   const totals = useMemo(() => {
     const m = new Map<string, number>()
@@ -129,8 +169,19 @@ export default function JournalEntries() {
     else {
       setVoiding(null)
       setReason("")
+      setReclass(null)
+      setReclassReason("")
       await load()
     }
+  }
+
+  function startReclass(entryId: string) {
+    const own = lines.filter((l) => l.entry_id === entryId)
+    setVoiding(null)
+    setReclass(entryId)
+    setFromAcc(own[0]?.account_id || "")
+    setToAcc("")
+    setReclassReason("")
   }
 
   return (
@@ -221,7 +272,10 @@ export default function JournalEntries() {
                             )}
                           </td>
                         )}
-                        <td className={`${TD} font-semibold`}>{e.entry_number}</td>
+                        <td className={`${TD} font-semibold`}>
+                          {e.entry_number}
+                          {e.source === "adjustment" && <span className="ml-2 text-[11px] font-semibold text-gray-500">Adjusting</span>}
+                        </td>
                         <td className={TD}>{e.entry_date}</td>
                         <td className={`${TD} text-gray-600`}>{e.memo || "-"}</td>
                         <td className={`${TD} text-right font-semibold`}>{formatMoney(totals.get(e.id) || 0)}</td>
@@ -252,6 +306,31 @@ export default function JournalEntries() {
                                 <button type="button" disabled={busy} onClick={() => act(() => supabase.rpc("delete_draft_journal_entry", { p_entry_id: e.id }))} className="h-10 px-5 rounded-full border border-gray-300 text-[13px] font-semibold disabled:opacity-50">Delete draft</button>
                               </div>
                             )}
+                            {e.reclassified_from && (
+                              <p className="text-[13px] text-gray-600 mb-2">Adjusts {entries.find((x) => x.id === e.reclassified_from)?.entry_number || "an earlier entry"}.</p>
+                            )}
+                            {canEdit && e.status === "posted" && reclass === e.id && (
+                              <div className="flex flex-wrap items-center gap-3 mb-3">
+                                <select value={fromAcc} onChange={(x) => setFromAcc(x.target.value)} aria-label="Account to move out of" className="h-10 rounded-xl border border-gray-300 px-3 text-[13px] bg-white">
+                                  {[...new Set(own.map((l) => l.account_id))].map((id) => (
+                                    <option key={id} value={id}>{names[id] || "Account"}</option>
+                                  ))}
+                                </select>
+                                <span className="text-[13px] text-gray-500">to</span>
+                                <select value={toAcc} onChange={(x) => setToAcc(x.target.value)} aria-label="Account to move into" className="h-10 rounded-xl border border-gray-300 px-3 text-[13px] bg-white">
+                                  <option value="">Choose account</option>
+                                  {accounts.filter((a) => a.id !== fromAcc).map((a) => (
+                                    <option key={a.id} value={a.id}>{a.label}</option>
+                                  ))}
+                                </select>
+                                <input value={reclassReason} onChange={(x) => setReclassReason(x.target.value)} placeholder="Why is it being moved?" aria-label="Reason for reclassifying" className="h-10 w-64 rounded-xl border border-gray-300 px-3 text-[13px]" />
+                                <button type="button" disabled={busy || !toAcc || !reclassReason.trim()} onClick={() => act(() => supabase.rpc("reclassify_entry", { p_entry_id: e.id, p_from_account: fromAcc, p_to_account: toAcc, p_reason: reclassReason }))} className="h-10 px-5 rounded-full bg-brand-blue text-white text-[13px] font-semibold disabled:opacity-50">Reclassify</button>
+                                <button type="button" onClick={() => setReclass(null)} className="text-[13px] font-semibold text-gray-600">Cancel</button>
+                              </div>
+                            )}
+                            {canEdit && e.status === "posted" && reclass !== e.id && voiding !== e.id && (
+                              <button type="button" onClick={() => startReclass(e.id)} className="h-10 px-5 mr-3 rounded-full border border-gray-300 text-[13px] font-semibold">Reclassify…</button>
+                            )}
                             {canEdit && e.status === "posted" && (
                               voiding === e.id ? (
                                 <div className="flex flex-wrap items-center gap-3">
@@ -260,8 +339,21 @@ export default function JournalEntries() {
                                   <button type="button" onClick={() => setVoiding(null)} className="text-[13px] font-semibold text-gray-600">Cancel</button>
                                 </div>
                               ) : (
-                                <button type="button" onClick={() => { setVoiding(e.id); setReason("") }} className="h-10 px-5 rounded-full border border-gray-300 text-[13px] font-semibold">Void…</button>
+                                <button type="button" onClick={() => { setVoiding(e.id); setReason(""); setReclass(null) }} className="h-10 px-5 rounded-full border border-gray-300 text-[13px] font-semibold">Void…</button>
                               )
+                            )}
+                            {canEdit && history.length > 0 && (
+                              <div className="mt-4 border-t border-gray-200 pt-3">
+                                <p className="text-[12px] font-semibold text-gray-500 uppercase mb-1.5">History</p>
+                                <ul className="text-[13px] text-gray-700 space-y-1">
+                                  {history.map((h) => (
+                                    <li key={h.id}>
+                                      {new Date(h.created_at).toLocaleString()} · {ACTION_LABEL[h.action] || h.action}
+                                      {typeof h.details.reason === "string" && h.details.reason ? `: ${h.details.reason}` : ""}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
                             )}
                           </td>
                         </tr>
