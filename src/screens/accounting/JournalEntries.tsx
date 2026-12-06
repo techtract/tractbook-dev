@@ -2,8 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 import { useAccount } from "../../hooks/useAccount"
-import { Pager, StatusPill, TH, TD, paginate, PAGE_SIZE, type Tone } from "../../components/ui/TableBits"
-import { formatMoney, toCents } from "../../lib/ledger"
+import { Pager, StatusPill, TH, TD, paginate, type Tone } from "../../components/ui/TableBits"
+import { downloadText, formatMoney, toCents } from "../../lib/ledger"
 
 interface Line {
   id: string
@@ -33,6 +33,9 @@ interface HistoryRow {
   details: Record<string, unknown>
 }
 
+type SortKey = "entry" | "date" | "amount" | "status"
+type BulkMode = "delete" | "void" | null
+
 const ACTION_LABEL: Record<string, string> = {
   "journal_entry.created": "Created",
   "journal_entry.adjusted": "Adjusting entry created",
@@ -42,13 +45,26 @@ const ACTION_LABEL: Record<string, string> = {
   "journal_entry.reclassified": "Reclassified",
 }
 
+const SOURCE_LABEL: Record<string, string> = {
+  manual: "Manual",
+  bank: "Bank",
+  invoice: "Invoice",
+  expense: "Expense",
+  system: "System",
+  adjustment: "Adjusting",
+}
+
 const STATUS_TONE: Record<Entry["status"], Tone> = { draft: "neutral", posted: "success", void: "danger" }
+const STATUS_ORDER: Record<Entry["status"], number> = { draft: 0, posted: 1, void: 2 }
 const FILTERS: { key: "all" | Entry["status"]; label: string }[] = [
   { key: "all", label: "All" },
   { key: "draft", label: "Drafts" },
   { key: "posted", label: "Posted" },
   { key: "void", label: "Void" },
 ]
+const PAGE_SIZES = [25, 50, 100]
+
+const field = "h-10 rounded-xl border border-gray-300 px-3 text-[13px] bg-white"
 
 export default function JournalEntries() {
   const navigate = useNavigate()
@@ -58,23 +74,38 @@ export default function JournalEntries() {
   const [entries, setEntries] = useState<Entry[]>([])
   const [lines, setLines] = useState<Line[]>([])
   const [names, setNames] = useState<Record<string, string>>({})
+  const [accounts, setAccounts] = useState<{ id: string; label: string }[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [filter, setFilter] = useState<"all" | Entry["status"]>("all")
-  const [page, setPage] = useState(0)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  // Filters, sorting and paging
+  const [filter, setFilter] = useState<"all" | Entry["status"]>("all")
+  const [search, setSearch] = useState("")
+  const [source, setSource] = useState("all")
+  const [accountFilter, setAccountFilter] = useState("all")
+  const [from, setFrom] = useState("")
+  const [to, setTo] = useState("")
+  const [sortKey, setSortKey] = useState<SortKey>("date")
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc")
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(25)
+
+  // One entry open at a time
+  const [openId, setOpenId] = useState<string | null>(null)
   const [voiding, setVoiding] = useState<string | null>(null)
   const [reason, setReason] = useState("")
-  const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [accounts, setAccounts] = useState<{ id: string; label: string }[]>([])
   const [reclass, setReclass] = useState<string | null>(null)
   const [fromAcc, setFromAcc] = useState("")
   const [toAcc, setToAcc] = useState("")
   const [reclassReason, setReclassReason] = useState("")
   const [history, setHistory] = useState<HistoryRow[]>([])
+
+  // Bulk selection
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [bulkMode, setBulkMode] = useState<BulkMode>(null)
+  const [bulkReason, setBulkReason] = useState("")
 
   const load = useCallback(async () => {
     if (!acct.businessId) return
@@ -114,22 +145,95 @@ export default function JournalEntries() {
     return () => { cancelled = true }
   }, [openId, canEdit, entries])
 
+  useEffect(() => { setPage(0) }, [filter, search, source, accountFilter, from, to, sortKey, sortDir, pageSize])
+
+  const linesByEntry = useMemo(() => {
+    const m = new Map<string, Line[]>()
+    for (const l of lines) {
+      const list = m.get(l.entry_id)
+      if (list) list.push(l)
+      else m.set(l.entry_id, [l])
+    }
+    return m
+  }, [lines])
+
   const totals = useMemo(() => {
     const m = new Map<string, number>()
     for (const l of lines) m.set(l.entry_id, (m.get(l.entry_id) || 0) + toCents(l.debit))
     return m
   }, [lines])
 
-  const shown = entries.filter((e) => filter === "all" || e.status === filter)
-  const pageRows = paginate(shown, page, PAGE_SIZE)
+  const counts = useMemo(() => {
+    const c = { all: entries.length, draft: 0, posted: 0, void: 0 }
+    for (const e of entries) c[e.status]++
+    return c
+  }, [entries])
 
-  // Bulk actions only ever touch draft entries that are in the current filtered list.
-  const draftShown = shown.filter((e) => e.status === "draft")
-  const pickedDrafts = draftShown.filter((e) => picked.has(e.id))
-  const allDraftsPicked = draftShown.length > 0 && pickedDrafts.length === draftShown.length
+  const sources = useMemo(() => [...new Set(entries.map((e) => e.source))].sort(), [entries])
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const rows = entries.filter((e) => {
+      if (filter !== "all" && e.status !== filter) return false
+      if (source !== "all" && e.source !== source) return false
+      if (from && e.entry_date < from) return false
+      if (to && e.entry_date > to) return false
+      const own = linesByEntry.get(e.id) || []
+      if (accountFilter !== "all" && !own.some((l) => l.account_id === accountFilter)) return false
+      if (q) {
+        const hay = [
+          e.entry_number,
+          e.memo || "",
+          SOURCE_LABEL[e.source] || e.source,
+          (totals.get(e.id) || 0) / 100 + "",
+          ...own.map((l) => `${names[l.account_id] || ""} ${l.description || ""}`),
+        ].join(" ").toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+    const dir = sortDir === "asc" ? 1 : -1
+    const byNumber = (a: Entry, b: Entry) => a.entry_number.localeCompare(b.entry_number, undefined, { numeric: true })
+    rows.sort((a, b) => {
+      let r = 0
+      if (sortKey === "date") r = a.entry_date.localeCompare(b.entry_date)
+      else if (sortKey === "entry") r = byNumber(a, b)
+      else if (sortKey === "amount") r = (totals.get(a.id) || 0) - (totals.get(b.id) || 0)
+      else r = STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
+      if (r === 0) r = byNumber(a, b)
+      return r * dir
+    })
+    return rows
+  }, [entries, filter, source, from, to, accountFilter, search, sortKey, sortDir, linesByEntry, totals, names])
+
+  const pageRows = paginate(shown, page, pageSize)
+  const filtersActive = filter !== "all" || source !== "all" || accountFilter !== "all" || !!from || !!to || !!search.trim()
+
+  // Bulk actions only ever touch entries that are visible under the current filters.
+  const selected = shown.filter((e) => picked.has(e.id))
+  const selDrafts = selected.filter((e) => e.status === "draft")
+  const selPosted = selected.filter((e) => e.status === "posted")
+  const allPicked = shown.length > 0 && selected.length === shown.length
+
+  function clearFilters() {
+    setFilter("all")
+    setSource("all")
+    setAccountFilter("all")
+    setFrom("")
+    setTo("")
+    setSearch("")
+  }
+
+  function sortBy(key: SortKey) {
+    if (sortKey === key) setSortDir(sortDir === "asc" ? "desc" : "asc")
+    else {
+      setSortKey(key)
+      setSortDir(key === "entry" || key === "status" ? "asc" : "desc")
+    }
+  }
 
   function togglePick(id: string) {
-    setConfirmDelete(false)
+    setBulkMode(null)
     setPicked((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -138,14 +242,21 @@ export default function JournalEntries() {
     })
   }
 
-  async function bulk(fn: "post_journal_entry" | "delete_draft_journal_entry", verb: string) {
+  function clearPicked() {
+    setPicked(new Set())
+    setBulkMode(null)
+    setBulkReason("")
+  }
+
+  async function bulk(fn: "post_journal_entry" | "delete_draft_journal_entry" | "void_journal_entry", items: Entry[], verb: string) {
     setBusy(true)
     setError(null)
     setNotice(null)
     let done = 0
     let failed = false
-    for (const e of pickedDrafts) {
-      const { error: rpcError } = await supabase.rpc(fn, { p_entry_id: e.id })
+    for (const e of items) {
+      const args = fn === "void_journal_entry" ? { p_entry_id: e.id, p_reason: bulkReason.trim() } : { p_entry_id: e.id }
+      const { error: rpcError } = await supabase.rpc(fn, args)
       if (rpcError) {
         setError(`${e.entry_number}: ${rpcError.message}`)
         failed = true
@@ -153,8 +264,7 @@ export default function JournalEntries() {
       }
       done++
     }
-    setPicked(new Set())
-    setConfirmDelete(false)
+    clearPicked()
     await load()
     setBusy(false)
     if (done > 0) setNotice(`${verb} ${done} entr${done === 1 ? "y" : "ies"}.${failed ? " Stopped at the first problem." : ""}`)
@@ -176,13 +286,40 @@ export default function JournalEntries() {
   }
 
   function startReclass(entryId: string) {
-    const own = lines.filter((l) => l.entry_id === entryId)
+    const own = linesByEntry.get(entryId) || []
     setVoiding(null)
     setReclass(entryId)
     setFromAcc(own[0]?.account_id || "")
     setToAcc("")
     setReclassReason("")
   }
+
+  // One row per journal line, so an accountant can filter and pivot it in Excel.
+  function exportCsv(rows: Entry[], label: string) {
+    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+    const money = (n: number) => (toCents(n) / 100).toFixed(2)
+    const out: string[][] = [["Entry", "Date", "Status", "Source", "Memo", "Account", "Note", "Debit", "Credit"]]
+    for (const e of rows) {
+      for (const l of linesByEntry.get(e.id) || []) {
+        out.push([e.entry_number, e.entry_date, e.status, SOURCE_LABEL[e.source] || e.source, e.memo || "", names[l.account_id] || "", l.description || "", l.debit > 0 ? money(l.debit) : "", l.credit > 0 ? money(l.credit) : ""])
+      }
+    }
+    downloadText(`journal-entries-${label}-${new Date().toISOString().slice(0, 10)}.csv`, out.map((r) => r.map(esc).join(",")).join("\n"))
+  }
+
+  function sortTh(k: SortKey, label: string, right?: boolean) {
+    const active = sortKey === k
+    return (
+      <th key={k} className={`${TH} ${right ? "text-right" : ""}`} aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
+        <button type="button" onClick={() => sortBy(k)} className={`inline-flex items-center gap-1 uppercase tracking-wide ${active ? "text-gray-900" : ""}`}>
+          {label}
+          <span aria-hidden="true" className={active ? "" : "text-gray-300"}>{active ? (sortDir === "asc" ? "▲" : "▼") : "↕"}</span>
+        </button>
+      </th>
+    )
+  }
+
+  const colSpan = canEdit ? 7 : 6
 
   return (
     <div className="tb-wide px-6 py-6 md:p-0">
@@ -193,97 +330,138 @@ export default function JournalEntries() {
         <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
           <div>
             <h1 className="text-[26px]">Journal entries</h1>
-            <p className="text-[14px] text-gray-500">Each money event written as debits and credits. Posted entries never change.</p>
+            <p className="text-[14px] text-gray-500">Each money event written as debits and credits. Posted entries never change; to fix one, reclassify or void it.</p>
           </div>
-          {canEdit && (
-            <button type="button" onClick={() => navigate("/accounting/journal-entries/new")} className="h-11 px-5 rounded-full bg-brand-blue text-white text-[14px] font-semibold">
-              New entry
+          <div className="flex gap-3">
+            <button type="button" disabled={shown.length === 0} onClick={() => exportCsv(shown, filtersActive ? "filtered" : "all")} className="h-11 px-5 rounded-full border border-gray-300 bg-white text-[14px] font-semibold disabled:opacity-40">
+              Export CSV
             </button>
-          )}
+            {canEdit && (
+              <button type="button" onClick={() => navigate("/accounting/journal-entries/new")} className="h-11 px-5 rounded-full bg-brand-blue text-white text-[14px] font-semibold">
+                New entry
+              </button>
+            )}
+          </div>
         </div>
 
         {error && <p role="alert" className="text-sm text-red-600 mb-4">{error}</p>}
         {notice && <p className="text-sm text-gray-600 mb-4">{notice}</p>}
 
-        <div className="flex gap-1.5 mb-4">
+        <div className="flex flex-wrap gap-1.5 mb-3">
           {FILTERS.map((f) => (
-            <button key={f.key} type="button" onClick={() => { setFilter(f.key); setPage(0) }}
+            <button key={f.key} type="button" onClick={() => setFilter(f.key)}
               className={`h-9 px-4 rounded-full text-[13px] font-semibold ${filter === f.key ? "bg-brand-blue text-white" : "bg-white border border-gray-300 text-gray-700"}`}>
-              {f.label}
+              {f.label} <span className={filter === f.key ? "text-white/80" : "text-gray-400"}>{counts[f.key]}</span>
             </button>
           ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search number, memo, account or amount" aria-label="Search journal entries" className={`${field} w-72`} />
+          <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Filter by source" className={field}>
+            <option value="all">All sources</option>
+            {sources.map((s) => <option key={s} value={s}>{SOURCE_LABEL[s] || s}</option>)}
+          </select>
+          <select value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)} aria-label="Filter by account" className={`${field} max-w-[220px]`}>
+            <option value="all">All accounts</option>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+          </select>
+          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" className={field} />
+          <span className="text-gray-400 text-[13px]">to</span>
+          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" className={field} />
+          {filtersActive && (
+            <button type="button" onClick={clearFilters} className="h-10 px-3 text-[13px] font-semibold text-brand-blue">Clear filters</button>
+          )}
         </div>
 
         {loading || acct.loading ? (
           <p className="text-sm text-gray-500">Loading...</p>
         ) : shown.length === 0 ? (
           <div className="rounded-2xl border border-gray-200 bg-white py-16 px-6 text-center">
-            <h2 className="text-xl mb-2">No journal entries yet</h2>
-            <p className="text-gray-500 text-sm max-w-md mx-auto">Use a journal entry for things that are not an invoice or a bank transaction, such as an owner contribution or a correction.</p>
+            <h2 className="text-xl mb-2">{filtersActive ? "No entries match these filters" : "No journal entries yet"}</h2>
+            <p className="text-gray-500 text-sm max-w-md mx-auto">
+              {filtersActive ? "Try a wider date range or clear the filters." : "Use a journal entry for things that are not an invoice or a bank transaction, such as an owner contribution or a correction."}
+            </p>
+            {filtersActive && <button type="button" onClick={clearFilters} className="mt-4 h-10 px-5 rounded-full border border-gray-300 text-[13px] font-semibold">Clear filters</button>}
           </div>
         ) : (
           <div className="rounded-xl border border-gray-200 bg-white overflow-x-auto">
-            {canEdit && pickedDrafts.length > 0 && (
+            {selected.length > 0 && (
               <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 bg-[#E8EEFC] text-[13px]">
-                <span className="font-semibold">{pickedDrafts.length} draft{pickedDrafts.length === 1 ? "" : "s"} selected</span>
-                {confirmDelete ? (
+                <span className="font-semibold">
+                  {selected.length} selected
+                  <span className="font-normal text-gray-600"> ({[selDrafts.length && `${selDrafts.length} draft`, selPosted.length && `${selPosted.length} posted`].filter(Boolean).join(", ") || "void only"})</span>
+                </span>
+                {bulkMode === "delete" ? (
                   <>
-                    <span className="text-gray-700">Delete these drafts? This cannot be undone.</span>
-                    <button type="button" disabled={busy} onClick={() => bulk("delete_draft_journal_entry", "Deleted")} className="h-9 px-4 rounded-full bg-[#bb433e] text-white font-semibold disabled:opacity-50">Yes, delete</button>
-                    <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)} className="h-9 px-3 font-semibold text-gray-600">Cancel</button>
+                    <span className="text-gray-700">Delete {selDrafts.length} draft{selDrafts.length === 1 ? "" : "s"}? This cannot be undone.</span>
+                    <button type="button" disabled={busy} onClick={() => bulk("delete_draft_journal_entry", selDrafts, "Deleted")} className="h-9 px-4 rounded-full bg-[#bb433e] text-white font-semibold disabled:opacity-50">Yes, delete</button>
+                    <button type="button" disabled={busy} onClick={() => setBulkMode(null)} className="h-9 px-3 font-semibold text-gray-600">Cancel</button>
+                  </>
+                ) : bulkMode === "void" ? (
+                  <>
+                    <input value={bulkReason} onChange={(x) => setBulkReason(x.target.value)} placeholder={`Why void ${selPosted.length} entr${selPosted.length === 1 ? "y" : "ies"}?`} aria-label="Reason for voiding" className="h-9 w-64 rounded-xl border border-gray-300 px-3 bg-white" />
+                    <button type="button" disabled={busy || !bulkReason.trim()} onClick={() => bulk("void_journal_entry", selPosted, "Voided")} className="h-9 px-4 rounded-full bg-[#bb433e] text-white font-semibold disabled:opacity-50">Void posted</button>
+                    <button type="button" disabled={busy} onClick={() => setBulkMode(null)} className="h-9 px-3 font-semibold text-gray-600">Cancel</button>
                   </>
                 ) : (
                   <>
-                    <button type="button" disabled={busy} onClick={() => bulk("post_journal_entry", "Posted")} className="h-9 px-4 rounded-full bg-brand-blue text-white font-semibold disabled:opacity-50">{busy ? "Working..." : "Post selected"}</button>
-                    <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)} className="h-9 px-4 rounded-full border border-[#bb433e] text-[#bb433e] bg-white font-semibold disabled:opacity-50">Delete selected</button>
-                    <button type="button" disabled={busy} onClick={() => setPicked(new Set())} className="h-9 px-3 font-semibold text-gray-600">Clear</button>
+                    {canEdit && selDrafts.length > 0 && (
+                      <>
+                        <button type="button" disabled={busy} onClick={() => bulk("post_journal_entry", selDrafts, "Posted")} className="h-9 px-4 rounded-full bg-brand-blue text-white font-semibold disabled:opacity-50">{busy ? "Working..." : `Post ${selDrafts.length} draft${selDrafts.length === 1 ? "" : "s"}`}</button>
+                        <button type="button" disabled={busy} onClick={() => setBulkMode("delete")} className="h-9 px-4 rounded-full border border-[#bb433e] text-[#bb433e] bg-white font-semibold disabled:opacity-50">Delete drafts</button>
+                      </>
+                    )}
+                    {canEdit && selPosted.length > 0 && (
+                      <button type="button" disabled={busy} onClick={() => { setBulkMode("void"); setBulkReason("") }} className="h-9 px-4 rounded-full border border-[#bb433e] text-[#bb433e] bg-white font-semibold disabled:opacity-50">Void posted…</button>
+                    )}
+                    <button type="button" disabled={busy} onClick={() => exportCsv(selected, "selected")} className="h-9 px-4 rounded-full border border-gray-300 bg-white font-semibold disabled:opacity-50">Export selected</button>
+                    <button type="button" disabled={busy} onClick={clearPicked} className="h-9 px-3 font-semibold text-gray-600">Clear</button>
                   </>
+                )}
+                {(selPosted.length > 0 || selected.some((e) => e.status === "void")) && bulkMode === null && (
+                  <span className="text-gray-500 text-[12px]">Posted entries can't be deleted. Void them and they stay on record.</span>
                 )}
               </div>
             )}
-            <table className="w-full min-w-[640px]">
+            <table className="w-full min-w-[720px]">
               <thead>
                 <tr>
                   {canEdit && (
                     <th className={`${TH} w-10`}>
-                      {draftShown.length > 0 && (
-                        <input type="checkbox" aria-label="Select all draft entries" checked={allDraftsPicked} onChange={() => { setConfirmDelete(false); setPicked(allDraftsPicked ? new Set() : new Set(draftShown.map((x) => x.id))) }} className="h-4 w-4" />
-                      )}
+                      <input type="checkbox" aria-label="Select all entries in this list" checked={allPicked} onChange={() => { setBulkMode(null); setPicked(allPicked ? new Set() : new Set(shown.map((x) => x.id))) }} className="h-4 w-4" />
                     </th>
                   )}
-                  <th className={TH}>Entry</th>
-                  <th className={TH}>Date</th>
+                  {sortTh("entry", "Entry")}
+                  {sortTh("date", "Date")}
                   <th className={TH}>Memo</th>
-                  <th className={`${TH} text-right`}>Amount</th>
-                  <th className={TH}>Status</th>
+                  <th className={TH}>Source</th>
+                  {sortTh("amount", "Amount", true)}
+                  {sortTh("status", "Status")}
                 </tr>
               </thead>
               <tbody>
                 {pageRows.map((e) => {
                   const open = openId === e.id
-                  const own = lines.filter((l) => l.entry_id === e.id)
+                  const own = linesByEntry.get(e.id) || []
                   return (
                     <Fragment key={e.id}>
                       <tr className={`border-t border-gray-200 cursor-pointer hover:bg-blue-50/60 ${picked.has(e.id) ? "bg-[#F3F6FE]" : ""}`} onClick={() => setOpenId(open ? null : e.id)}>
                         {canEdit && (
                           <td className={TD} onClick={(ev) => ev.stopPropagation()}>
-                            {e.status === "draft" && (
-                              <input type="checkbox" aria-label={`Select ${e.entry_number}`} checked={picked.has(e.id)} onChange={() => togglePick(e.id)} className="h-4 w-4" />
-                            )}
+                            <input type="checkbox" aria-label={`Select ${e.entry_number}`} checked={picked.has(e.id)} onChange={() => togglePick(e.id)} className="h-4 w-4" />
                           </td>
                         )}
-                        <td className={`${TD} font-semibold`}>
-                          {e.entry_number}
-                          {e.source === "adjustment" && <span className="ml-2 text-[11px] font-semibold text-gray-500">Adjusting</span>}
-                        </td>
+                        <td className={`${TD} font-semibold`}>{e.entry_number}</td>
                         <td className={TD}>{e.entry_date}</td>
                         <td className={`${TD} text-gray-600`}>{e.memo || "-"}</td>
+                        <td className={`${TD} text-gray-600`}>{SOURCE_LABEL[e.source] || e.source}</td>
                         <td className={`${TD} text-right font-semibold`}>{formatMoney(totals.get(e.id) || 0)}</td>
                         <td className={TD}><StatusPill tone={STATUS_TONE[e.status]}>{e.status[0].toUpperCase() + e.status.slice(1)}</StatusPill></td>
                       </tr>
                       {open && (
                         <tr className="bg-gray-50">
-                          <td colSpan={6} className="px-4 py-4">
+                          <td colSpan={colSpan} className="px-4 py-4">
                             <table className="w-full text-[13px] mb-3">
                               <thead>
                                 <tr className="text-left text-gray-500"><th className="py-1">Account</th><th className="py-1">Note</th><th className="py-1 text-right">Debit</th><th className="py-1 text-right">Credit</th></tr>
@@ -300,30 +478,30 @@ export default function JournalEntries() {
                               </tbody>
                             </table>
                             {e.status === "void" && e.void_reason && <p className="text-[13px] text-red-700 mb-2">Voided: {e.void_reason}</p>}
+                            {e.reclassified_from && (
+                              <p className="text-[13px] text-gray-600 mb-2">Adjusts {entries.find((x) => x.id === e.reclassified_from)?.entry_number || "an earlier entry"}.</p>
+                            )}
                             {canEdit && e.status === "draft" && (
                               <div className="flex gap-3">
                                 <button type="button" disabled={busy} onClick={() => act(() => supabase.rpc("post_journal_entry", { p_entry_id: e.id }))} className="h-10 px-5 rounded-full bg-brand-blue text-white text-[13px] font-semibold disabled:opacity-50">Post entry</button>
                                 <button type="button" disabled={busy} onClick={() => act(() => supabase.rpc("delete_draft_journal_entry", { p_entry_id: e.id }))} className="h-10 px-5 rounded-full border border-gray-300 text-[13px] font-semibold disabled:opacity-50">Delete draft</button>
                               </div>
                             )}
-                            {e.reclassified_from && (
-                              <p className="text-[13px] text-gray-600 mb-2">Adjusts {entries.find((x) => x.id === e.reclassified_from)?.entry_number || "an earlier entry"}.</p>
-                            )}
                             {canEdit && e.status === "posted" && reclass === e.id && (
                               <div className="flex flex-wrap items-center gap-3 mb-3">
-                                <select value={fromAcc} onChange={(x) => setFromAcc(x.target.value)} aria-label="Account to move out of" className="h-10 rounded-xl border border-gray-300 px-3 text-[13px] bg-white">
+                                <select value={fromAcc} onChange={(x) => setFromAcc(x.target.value)} aria-label="Account to move out of" className={field}>
                                   {[...new Set(own.map((l) => l.account_id))].map((id) => (
                                     <option key={id} value={id}>{names[id] || "Account"}</option>
                                   ))}
                                 </select>
                                 <span className="text-[13px] text-gray-500">to</span>
-                                <select value={toAcc} onChange={(x) => setToAcc(x.target.value)} aria-label="Account to move into" className="h-10 rounded-xl border border-gray-300 px-3 text-[13px] bg-white">
+                                <select value={toAcc} onChange={(x) => setToAcc(x.target.value)} aria-label="Account to move into" className={field}>
                                   <option value="">Choose account</option>
                                   {accounts.filter((a) => a.id !== fromAcc).map((a) => (
                                     <option key={a.id} value={a.id}>{a.label}</option>
                                   ))}
                                 </select>
-                                <input value={reclassReason} onChange={(x) => setReclassReason(x.target.value)} placeholder="Why is it being moved?" aria-label="Reason for reclassifying" className="h-10 w-64 rounded-xl border border-gray-300 px-3 text-[13px]" />
+                                <input value={reclassReason} onChange={(x) => setReclassReason(x.target.value)} placeholder="Why is it being moved?" aria-label="Reason for reclassifying" className={`${field} w-64`} />
                                 <button type="button" disabled={busy || !toAcc || !reclassReason.trim()} onClick={() => act(() => supabase.rpc("reclassify_entry", { p_entry_id: e.id, p_from_account: fromAcc, p_to_account: toAcc, p_reason: reclassReason }))} className="h-10 px-5 rounded-full bg-brand-blue text-white text-[13px] font-semibold disabled:opacity-50">Reclassify</button>
                                 <button type="button" onClick={() => setReclass(null)} className="text-[13px] font-semibold text-gray-600">Cancel</button>
                               </div>
@@ -334,7 +512,7 @@ export default function JournalEntries() {
                             {canEdit && e.status === "posted" && (
                               voiding === e.id ? (
                                 <div className="flex flex-wrap items-center gap-3">
-                                  <input value={reason} onChange={(x) => setReason(x.target.value)} placeholder="Why is it being voided?" aria-label="Reason for voiding" className="h-10 w-72 rounded-xl border border-gray-300 px-3 text-[13px]" />
+                                  <input value={reason} onChange={(x) => setReason(x.target.value)} placeholder="Why is it being voided?" aria-label="Reason for voiding" className={`${field} w-72`} />
                                   <button type="button" disabled={busy || !reason.trim()} onClick={() => act(() => supabase.rpc("void_journal_entry", { p_entry_id: e.id, p_reason: reason }))} className="h-10 px-5 rounded-full bg-[#bb433e] text-white text-[13px] font-semibold disabled:opacity-50">Void entry</button>
                                   <button type="button" onClick={() => setVoiding(null)} className="text-[13px] font-semibold text-gray-600">Cancel</button>
                                 </div>
@@ -365,7 +543,16 @@ export default function JournalEntries() {
             </table>
           </div>
         )}
-        <Pager page={page} pageSize={PAGE_SIZE} total={shown.length} onPage={setPage} />
+        <div className="flex flex-wrap items-center justify-between gap-3 mt-1">
+          <p className="text-[13px] text-gray-500">{shown.length} of {entries.length} entr{entries.length === 1 ? "y" : "ies"}</p>
+          <label className="hidden md:flex items-center gap-2 text-[13px] text-gray-500">
+            Rows per page
+            <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} className="h-8 rounded-lg border border-gray-300 px-2 bg-white">
+              {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        </div>
+        <Pager page={page} pageSize={pageSize} total={shown.length} onPage={setPage} />
       </div>
     </div>
   )
