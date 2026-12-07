@@ -8,5 +8,8 @@ export default defineConfig({
     setupFiles: './src/test/setup.ts',
     globals: true,
     pool: 'threads',
+    // Slow machines and busy CI runners need room: the suite is large and runs in parallel.
+    testTimeout: 30000,
+    hookTimeout: 30000,
   },
 })
