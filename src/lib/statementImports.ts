@@ -62,7 +62,8 @@ export async function sha256Hex(blob: Blob): Promise<string> {
           r.onerror = () => reject(r.error)
           r.readAsArrayBuffer(blob)
         })
-  const digest = await crypto.subtle.digest("SHA-256", buffer)
+  // A typed array view works in every runtime, including test environments where the buffer comes from another realm.
+  const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(buffer))
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("")
