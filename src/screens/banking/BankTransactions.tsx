@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { supabase } from "../../lib/supabase"
 import { useAccount } from "../../hooks/useAccount"
 import { useNavigate } from "react-router-dom"
+import { useToast } from "../../components/ui/Toast"
 
 interface BankAccount {
   id: string
@@ -49,6 +50,7 @@ function dateLabel(iso: string) {
 
 export default function BankTransactions() {
   const navigate = useNavigate()
+  const toast = useToast()
   const acct = useAccount()
   const businessId = acct.businessId
 
@@ -171,12 +173,19 @@ export default function BankTransactions() {
     })
     if (rpcError) {
       setError(rpcError.message)
+      toast({ tone: "error", title: "Could not delete the transactions", body: rpcError.message })
     } else {
+      const deleted = Number(data?.deleted ?? 0)
       const kept = Number(data?.kept ?? 0)
-      setMessage(
-        `Deleted ${data?.deleted ?? 0} transaction${data?.deleted === 1 ? "" : "s"}.` +
-          (kept > 0 ? ` ${kept} could not be deleted because they are posted to your books or matched to an invoice.` : "")
-      )
+      toast({
+        tone: kept > 0 ? "warning" : "success",
+        title: `${deleted} transaction${deleted === 1 ? "" : "s"} deleted`,
+        body:
+          kept > 0
+            ? `${kept} ${kept === 1 ? "was" : "were"} kept because ${kept === 1 ? "it is" : "they are"} posted to your books or matched to an invoice. Void the journal entry first if you want to remove ${kept === 1 ? "it" : "them"}.`
+            : "You can import the statement again, or disconnect the bank now.",
+        action: kept > 0 ? { label: "Go to Journal entries", to: "/accounting/journal-entries" } : undefined,
+      })
       setPicked(new Set())
       await load()
     }

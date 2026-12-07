@@ -37,7 +37,7 @@ export interface Summary {
 }
 
 /** Splits CSV text into rows of cells. Handles quotes, "" escapes, CRLF, a BOM, and comma / semicolon / tab files. */
-export function parseCsv(input: string): string[][] {
+export function parseCsv(input: string, keepBlank = false): string[][] {
   const text = input.replace(/^﻿/, "")
   const firstLine = text.split(/\r?\n/).find((l) => l.trim() !== "") || ""
   const delimiter = [",", ";", "\t"]
@@ -81,7 +81,7 @@ export function parseCsv(input: string): string[][] {
     row.push(cell)
     rows.push(row)
   }
-  return rows.filter((r) => r.some((c) => c.trim() !== ""))
+  return keepBlank ? rows : rows.filter((r) => r.some((c) => c.trim() !== ""))
 }
 
 function isRealDate(y: number, m: number, d: number) {

@@ -4,6 +4,8 @@ import { supabase } from "../../lib/supabase"
 import { useAccount } from "../../hooks/useAccount"
 import { Pager, StatusPill, TH, TD, paginate, type Tone } from "../../components/ui/TableBits"
 import { downloadText, formatMoney, toCents } from "../../lib/ledger"
+import { useToast } from "../../components/ui/Toast"
+import ConfirmDialog from "../../components/ui/ConfirmDialog"
 
 interface Line {
   id: string
@@ -34,7 +36,6 @@ interface HistoryRow {
 }
 
 type SortKey = "entry" | "date" | "amount" | "status"
-type BulkMode = "delete" | "void" | null
 
 const ACTION_LABEL: Record<string, string> = {
   "journal_entry.created": "Created",
@@ -77,7 +78,10 @@ export default function JournalEntries() {
   const [accounts, setAccounts] = useState<{ id: string; label: string }[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const toast = useToast()
+  const isOwner = acct.role === "owner"
+  const [dialog, setDialog] = useState<null | "post" | "delete" | "void" | "purge">(null)
+  const [purgeText, setPurgeText] = useState("")
   const [busy, setBusy] = useState(false)
 
   // Filters, sorting and paging
@@ -104,7 +108,6 @@ export default function JournalEntries() {
 
   // Bulk selection
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [bulkMode, setBulkMode] = useState<BulkMode>(null)
   const [bulkReason, setBulkReason] = useState("")
 
   const load = useCallback(async () => {
@@ -213,6 +216,7 @@ export default function JournalEntries() {
   const selected = shown.filter((e) => picked.has(e.id))
   const selDrafts = selected.filter((e) => e.status === "draft")
   const selPosted = selected.filter((e) => e.status === "posted")
+  const selVoid = selected.filter((e) => e.status === "void")
   const allPicked = shown.length > 0 && selected.length === shown.length
 
   function clearFilters() {
@@ -233,7 +237,6 @@ export default function JournalEntries() {
   }
 
   function togglePick(id: string) {
-    setBulkMode(null)
     setPicked((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -244,39 +247,79 @@ export default function JournalEntries() {
 
   function clearPicked() {
     setPicked(new Set())
-    setBulkMode(null)
     setBulkReason("")
   }
 
   async function bulk(fn: "post_journal_entry" | "delete_draft_journal_entry" | "void_journal_entry", items: Entry[], verb: string) {
     setBusy(true)
     setError(null)
-    setNotice(null)
     let done = 0
-    let failed = false
+    let problem: string | null = null
     for (const e of items) {
       const args = fn === "void_journal_entry" ? { p_entry_id: e.id, p_reason: bulkReason.trim() } : { p_entry_id: e.id }
       const { error: rpcError } = await supabase.rpc(fn, args)
       if (rpcError) {
-        setError(`${e.entry_number}: ${rpcError.message}`)
-        failed = true
+        problem = `${e.entry_number}: ${rpcError.message}`
         break
       }
       done++
     }
+    setDialog(null)
     clearPicked()
     await load()
     setBusy(false)
-    if (done > 0) setNotice(`${verb} ${done} entr${done === 1 ? "y" : "ies"}.${failed ? " Stopped at the first problem." : ""}`)
+    const many = (n: number) => `${n} entr${n === 1 ? "y" : "ies"}`
+    const next =
+      fn === "post_journal_entry"
+        ? "They now count in your reports and the general ledger."
+        : fn === "void_journal_entry"
+          ? "They stay in your books as history and no longer count in reports. You can export or delete them from the Void list."
+          : "They are gone for good."
+    if (problem) {
+      toast({
+        tone: done > 0 ? "warning" : "error",
+        title: done > 0 ? `${verb} ${done} of ${items.length}, then stopped` : `Nothing was ${verb.toLowerCase()}`,
+        body: `${problem}. Fix that one, then try the rest again.`,
+      })
+    } else {
+      toast({ tone: "success", title: `${many(done)} ${verb.toLowerCase()}`, body: next })
+    }
   }
 
-  async function act(fn: () => PromiseLike<{ error: { message: string } | null }>) {
+  // Owner only. A CSV copy downloads first, then the voided entries are removed for good.
+  async function purgeVoided() {
+    if (!acct.businessId || selVoid.length === 0) return
+    setBusy(true)
+    exportCsv(selVoid, "voided-before-delete")
+    const { data, error: rpcError } = await supabase.rpc("delete_voided_entries", { p_business_id: acct.businessId, p_entry_ids: selVoid.map((e) => e.id) })
+    setDialog(null)
+    setPurgeText("")
+    if (rpcError) {
+      setBusy(false)
+      toast({ tone: "error", title: "Could not delete the voided entries", body: rpcError.message })
+      return
+    }
+    clearPicked()
+    await load()
+    setBusy(false)
+    const n = Number((data as { deleted?: number } | null)?.deleted ?? 0)
+    toast({
+      tone: "success",
+      title: `${n} voided entr${n === 1 ? "y" : "ies"} deleted`,
+      body: "A CSV copy was saved to your downloads, and the deletion is in the audit log. Entry numbers will have gaps, and that is expected.",
+    })
+  }
+
+  async function act(fn: () => PromiseLike<{ error: { message: string } | null }>, done?: { title: string; body?: string }) {
     setBusy(true)
     setError(null)
     const { error: e } = await fn()
     setBusy(false)
-    if (e) setError(e.message)
-    else {
+    if (e) {
+      setError(e.message)
+      toast({ tone: "error", title: "That did not go through", body: e.message })
+    } else {
+      if (done) toast({ tone: "success", ...done })
       setVoiding(null)
       setReason("")
       setReclass(null)
@@ -345,7 +388,6 @@ export default function JournalEntries() {
         </div>
 
         {error && <p role="alert" className="text-sm text-red-600 mb-4">{error}</p>}
-        {notice && <p className="text-sm text-gray-600 mb-4">{notice}</p>}
 
         <div className="flex flex-wrap gap-1.5 mb-3">
           {FILTERS.map((f) => (
@@ -392,35 +434,22 @@ export default function JournalEntries() {
                   {selected.length} selected
                   <span className="font-normal text-gray-600"> ({[selDrafts.length && `${selDrafts.length} draft`, selPosted.length && `${selPosted.length} posted`].filter(Boolean).join(", ") || "void only"})</span>
                 </span>
-                {bulkMode === "delete" ? (
+                {canEdit && selDrafts.length > 0 && (
                   <>
-                    <span className="text-gray-700">Delete {selDrafts.length} draft{selDrafts.length === 1 ? "" : "s"}? This cannot be undone.</span>
-                    <button type="button" disabled={busy} onClick={() => bulk("delete_draft_journal_entry", selDrafts, "Deleted")} className="h-9 px-4 rounded-full bg-[#bb433e] text-white font-semibold disabled:opacity-50">Yes, delete</button>
-                    <button type="button" disabled={busy} onClick={() => setBulkMode(null)} className="h-9 px-3 font-semibold text-gray-600">Cancel</button>
-                  </>
-                ) : bulkMode === "void" ? (
-                  <>
-                    <input value={bulkReason} onChange={(x) => setBulkReason(x.target.value)} placeholder={`Why void ${selPosted.length} entr${selPosted.length === 1 ? "y" : "ies"}?`} aria-label="Reason for voiding" className="h-9 w-64 rounded-xl border border-gray-300 px-3 bg-white" />
-                    <button type="button" disabled={busy || !bulkReason.trim()} onClick={() => bulk("void_journal_entry", selPosted, "Voided")} className="h-9 px-4 rounded-full bg-[#bb433e] text-white font-semibold disabled:opacity-50">Void posted</button>
-                    <button type="button" disabled={busy} onClick={() => setBulkMode(null)} className="h-9 px-3 font-semibold text-gray-600">Cancel</button>
-                  </>
-                ) : (
-                  <>
-                    {canEdit && selDrafts.length > 0 && (
-                      <>
-                        <button type="button" disabled={busy} onClick={() => bulk("post_journal_entry", selDrafts, "Posted")} className="h-9 px-4 rounded-full bg-brand-blue text-white font-semibold disabled:opacity-50">{busy ? "Working..." : `Post ${selDrafts.length} draft${selDrafts.length === 1 ? "" : "s"}`}</button>
-                        <button type="button" disabled={busy} onClick={() => setBulkMode("delete")} className="h-9 px-4 rounded-full border border-[#bb433e] text-[#bb433e] bg-white font-semibold disabled:opacity-50">Delete drafts</button>
-                      </>
-                    )}
-                    {canEdit && selPosted.length > 0 && (
-                      <button type="button" disabled={busy} onClick={() => { setBulkMode("void"); setBulkReason("") }} className="h-9 px-4 rounded-full border border-[#bb433e] text-[#bb433e] bg-white font-semibold disabled:opacity-50">Void posted…</button>
-                    )}
-                    <button type="button" disabled={busy} onClick={() => exportCsv(selected, "selected")} className="h-9 px-4 rounded-full border border-gray-300 bg-white font-semibold disabled:opacity-50">Export selected</button>
-                    <button type="button" disabled={busy} onClick={clearPicked} className="h-9 px-3 font-semibold text-gray-600">Clear</button>
+                    <button type="button" disabled={busy} onClick={() => setDialog("post")} className="h-9 px-4 rounded-full bg-brand-blue text-white font-semibold disabled:opacity-50">{`Post ${selDrafts.length} draft${selDrafts.length === 1 ? "" : "s"}`}</button>
+                    <button type="button" disabled={busy} onClick={() => setDialog("delete")} className="h-9 px-4 rounded-full border border-[#bb433e] text-[#bb433e] bg-white font-semibold disabled:opacity-50">Delete drafts</button>
                   </>
                 )}
-                {(selPosted.length > 0 || selected.some((e) => e.status === "void")) && bulkMode === null && (
-                  <span className="text-gray-500 text-[12px]">Posted entries can't be deleted. Void them and they stay on record.</span>
+                {canEdit && selPosted.length > 0 && (
+                  <button type="button" disabled={busy} onClick={() => { setBulkReason(""); setDialog("void") }} className="h-9 px-4 rounded-full border border-[#bb433e] text-[#bb433e] bg-white font-semibold disabled:opacity-50">Void posted…</button>
+                )}
+                {isOwner && selVoid.length > 0 && (
+                  <button type="button" disabled={busy} onClick={() => { setPurgeText(""); setDialog("purge") }} className="h-9 px-4 rounded-full border border-[#bb433e] text-[#bb433e] bg-white font-semibold disabled:opacity-50">{`Delete ${selVoid.length} voided…`}</button>
+                )}
+                <button type="button" disabled={busy} onClick={() => exportCsv(selected, "selected")} className="h-9 px-4 rounded-full border border-gray-300 bg-white font-semibold disabled:opacity-50">Export selected</button>
+                <button type="button" disabled={busy} onClick={clearPicked} className="h-9 px-3 font-semibold text-gray-600">Clear</button>
+                {selPosted.length > 0 && (
+                  <span className="text-gray-500 text-[12px]">Posted entries can't be deleted. Void them first and they stay on record.</span>
                 )}
               </div>
             )}
@@ -429,7 +458,7 @@ export default function JournalEntries() {
                 <tr>
                   {canEdit && (
                     <th className={`${TH} w-10`}>
-                      <input type="checkbox" aria-label="Select all entries in this list" checked={allPicked} onChange={() => { setBulkMode(null); setPicked(allPicked ? new Set() : new Set(shown.map((x) => x.id))) }} className="h-4 w-4" />
+                      <input type="checkbox" aria-label="Select all entries in this list" checked={allPicked} onChange={() => { setPicked(allPicked ? new Set() : new Set(shown.map((x) => x.id))) }} className="h-4 w-4" />
                     </th>
                   )}
                   {sortTh("entry", "Entry")}
@@ -483,8 +512,8 @@ export default function JournalEntries() {
                             )}
                             {canEdit && e.status === "draft" && (
                               <div className="flex gap-3">
-                                <button type="button" disabled={busy} onClick={() => act(() => supabase.rpc("post_journal_entry", { p_entry_id: e.id }))} className="h-10 px-5 rounded-full bg-brand-blue text-white text-[13px] font-semibold disabled:opacity-50">Post entry</button>
-                                <button type="button" disabled={busy} onClick={() => act(() => supabase.rpc("delete_draft_journal_entry", { p_entry_id: e.id }))} className="h-10 px-5 rounded-full border border-gray-300 text-[13px] font-semibold disabled:opacity-50">Delete draft</button>
+                                <button type="button" disabled={busy} onClick={() => act(() => supabase.rpc("post_journal_entry", { p_entry_id: e.id }), { title: `${e.entry_number} posted`, body: "It now counts in your reports and the general ledger." })} className="h-10 px-5 rounded-full bg-brand-blue text-white text-[13px] font-semibold disabled:opacity-50">Post entry</button>
+                                <button type="button" disabled={busy} onClick={() => act(() => supabase.rpc("delete_draft_journal_entry", { p_entry_id: e.id }), { title: `${e.entry_number} deleted` })} className="h-10 px-5 rounded-full border border-gray-300 text-[13px] font-semibold disabled:opacity-50">Delete draft</button>
                               </div>
                             )}
                             {canEdit && e.status === "posted" && reclass === e.id && (
@@ -502,7 +531,7 @@ export default function JournalEntries() {
                                   ))}
                                 </select>
                                 <input value={reclassReason} onChange={(x) => setReclassReason(x.target.value)} placeholder="Why is it being moved?" aria-label="Reason for reclassifying" className={`${field} w-64`} />
-                                <button type="button" disabled={busy || !toAcc || !reclassReason.trim()} onClick={() => act(() => supabase.rpc("reclassify_entry", { p_entry_id: e.id, p_from_account: fromAcc, p_to_account: toAcc, p_reason: reclassReason }))} className="h-10 px-5 rounded-full bg-brand-blue text-white text-[13px] font-semibold disabled:opacity-50">Reclassify</button>
+                                <button type="button" disabled={busy || !toAcc || !reclassReason.trim()} onClick={() => act(() => supabase.rpc("reclassify_entry", { p_entry_id: e.id, p_from_account: fromAcc, p_to_account: toAcc, p_reason: reclassReason }), { title: `${e.entry_number} reclassified`, body: "An adjusting entry (AJE) was posted. The original stays untouched, and both appear in the history." })} className="h-10 px-5 rounded-full bg-brand-blue text-white text-[13px] font-semibold disabled:opacity-50">Reclassify</button>
                                 <button type="button" onClick={() => setReclass(null)} className="text-[13px] font-semibold text-gray-600">Cancel</button>
                               </div>
                             )}
@@ -513,7 +542,7 @@ export default function JournalEntries() {
                               voiding === e.id ? (
                                 <div className="flex flex-wrap items-center gap-3">
                                   <input value={reason} onChange={(x) => setReason(x.target.value)} placeholder="Why is it being voided?" aria-label="Reason for voiding" className={`${field} w-72`} />
-                                  <button type="button" disabled={busy || !reason.trim()} onClick={() => act(() => supabase.rpc("void_journal_entry", { p_entry_id: e.id, p_reason: reason }))} className="h-10 px-5 rounded-full bg-[#bb433e] text-white text-[13px] font-semibold disabled:opacity-50">Void entry</button>
+                                  <button type="button" disabled={busy || !reason.trim()} onClick={() => act(() => supabase.rpc("void_journal_entry", { p_entry_id: e.id, p_reason: reason }), { title: `${e.entry_number} voided`, body: "It stays in your books as history. If it has an adjusting entry, void that one too." })} className="h-10 px-5 rounded-full bg-[#bb433e] text-white text-[13px] font-semibold disabled:opacity-50">Void entry</button>
                                   <button type="button" onClick={() => setVoiding(null)} className="text-[13px] font-semibold text-gray-600">Cancel</button>
                                 </div>
                               ) : (
@@ -553,6 +582,51 @@ export default function JournalEntries() {
           </label>
         </div>
         <Pager page={page} pageSize={pageSize} total={shown.length} onPage={setPage} />
+        <ConfirmDialog
+          open={dialog === "post"}
+          title={`Post ${selDrafts.length} draft${selDrafts.length === 1 ? "" : "s"}?`}
+          confirmLabel={`Post ${selDrafts.length}`}
+          busy={busy}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => bulk("post_journal_entry", selDrafts, "Posted")}
+        >
+          Posted entries cannot be edited. To change one later, use Reclassify, which adds an adjusting entry.
+        </ConfirmDialog>
+        <ConfirmDialog
+          open={dialog === "delete"}
+          title={`Delete ${selDrafts.length} draft${selDrafts.length === 1 ? "" : "s"}?`}
+          confirmLabel="Delete"
+          tone="danger"
+          busy={busy}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => bulk("delete_draft_journal_entry", selDrafts, "Deleted")}
+        >
+          Drafts have not touched your books yet. This cannot be undone.
+        </ConfirmDialog>
+        <ConfirmDialog
+          open={dialog === "void"}
+          title={`Void ${selPosted.length} posted entr${selPosted.length === 1 ? "y" : "ies"}?`}
+          confirmLabel={`Void ${selPosted.length}`}
+          tone="danger"
+          busy={busy}
+          reason={{ label: "Reason (required)", value: bulkReason, onChange: setBulkReason, placeholder: "For example: re-importing statements" }}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => bulk("void_journal_entry", selPosted, "Voided")}
+        >
+          Voided entries stay in your books as history, but stop counting in reports. A void cannot be reversed.
+        </ConfirmDialog>
+        <ConfirmDialog
+          open={dialog === "purge"}
+          title={`Permanently delete ${selVoid.length} voided entr${selVoid.length === 1 ? "y" : "ies"}?`}
+          confirmLabel="Export and delete"
+          tone="danger"
+          busy={busy}
+          requireText={{ word: "DELETE", value: purgeText, onChange: setPurgeText }}
+          onCancel={() => setDialog(null)}
+          onConfirm={purgeVoided}
+        >
+          A CSV copy downloads first. The deletion is recorded in the audit log. Entry numbers will have gaps, and that is expected. Only the business owner can do this.
+        </ConfirmDialog>
       </div>
     </div>
   )

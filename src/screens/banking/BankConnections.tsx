@@ -191,6 +191,15 @@ export default function BankConnections() {
             {canConnect && (
               <button
                 type="button"
+                onClick={() => navigate("/banking/imports")}
+                className="h-11 px-5 rounded-full border border-[#cfcfcf] bg-white text-[14px] font-semibold"
+              >
+                Import history
+              </button>
+            )}
+            {canConnect && (
+              <button
+                type="button"
                 onClick={() => navigate("/banking/import")}
                 className="h-11 px-5 rounded-full border border-[#cfcfcf] bg-white text-[14px] font-semibold"
               >
