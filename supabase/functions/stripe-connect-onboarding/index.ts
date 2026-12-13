@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
 
     const { data: membership } = await supabaseUser
       .from("business_members")
-      .select("business_id")
+      .select("business_id, role")
       .eq("user_id", userData.user.id)
       .eq("status", "active")
       .limit(1)
@@ -54,7 +54,16 @@ Deno.serve(async (req) => {
       })
     }
 
+    // The account decides where the business's money goes, so only the owner or an admin may touch it
+    if (!["owner", "admin"].includes(String(membership.role))) {
+      return new Response(JSON.stringify({ error: "Only the business owner can set up payments." }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      })
+    }
+
     const businessId = membership.business_id
+    const { action } = await req.json().catch(() => ({ action: undefined }))
 
     const supabaseAdmin = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -75,6 +84,23 @@ Deno.serve(async (req) => {
     }
 
     let accountId = business.stripe_account_id
+
+    // "status" only looks: it never creates an account or a link
+    if (action === "status") {
+      let ready: boolean | null = null
+      if (accountId) {
+        try {
+          const account = await stripe.accounts.retrieve(accountId)
+          ready = !!account.charges_enabled
+          await supabaseAdmin.from("businesses").update({ stripe_charges_enabled: ready }).eq("id", businessId)
+        } catch (err) {
+          console.log("Could not read the Stripe account:", String(err))
+        }
+      }
+      return new Response(JSON.stringify({ connected: !!accountId, ready }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      })
+    }
 
     if (!accountId) {
       const v2Res = await fetch("https://api.stripe.com/v2/core/accounts", {
@@ -121,8 +147,8 @@ Deno.serve(async (req) => {
 
     const accountLink = await stripe.accountLinks.create({
       account: accountId,
-      refresh_url: `${origin}/business?stripe_onboarding=refresh`,
-      return_url: `${origin}/business?stripe_onboarding=complete`,
+      refresh_url: `${origin}/payments?stripe=refresh`,
+      return_url: `${origin}/payments?stripe=complete`,
       type: "account_onboarding",
     })
 

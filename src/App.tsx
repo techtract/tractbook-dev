@@ -2,6 +2,7 @@ import Account from "./screens/account/Account"
 import Security from "./screens/account/Security"
 import About from "./screens/account/About"
 import Billing from "./screens/account/Billing"
+import Payments from "./screens/payments/Payments"
 import Legal from "./screens/account/Legal"
 import Feedback from "./screens/account/Feedback"
 import Verify2FA from "./screens/auth/Verify2FA"
@@ -102,6 +103,7 @@ function App() {
         <Route path="/account/security" element={<Security />} />
         <Route path="/account/about" element={<About />} />
         <Route path="/billing" element={<Billing />} />
+        <Route path="/payments" element={<Payments />} />
         <Route path="/account/legal" element={<Legal />} />
         <Route path="/account/feedback" element={<Feedback />} />
         <Route path="/coming-soon/:feature" element={<ComingSoon />} />

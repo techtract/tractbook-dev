@@ -68,7 +68,7 @@ export default function BottomNav({ active }: BottomNavProps) {
     { key: "sales", label: "Sales", path: "/estimates" },
     { key: "ocr", label: "OCR", path: "/ocr" },
     { key: "accounting", label: "Accounting", path: "/accounting" },
-    { key: "payments", label: "Payments", path: "/coming-soon/payments" },
+    { key: "payments", label: "Payments", path: "/payments" },
   ] as const
 
   // Floats over the bottom of the scrolling page: 68px tall + 12px margin, pulled up by 80px so it takes no layout space.

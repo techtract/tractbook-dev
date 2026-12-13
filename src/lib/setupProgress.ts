@@ -30,7 +30,7 @@ export function getSetupProgress(f: SetupFacts): SetupProgress {
     { key: "customer", weight: 10, label: "Add your first customer", done: f.customers > 0, path: "/customers/new" },
     { key: "document", weight: 10, label: "Create an estimate or invoice", done: f.documents > 0, path: "/estimates/new" },
     { key: "receipt", weight: 5, label: "Scan your first receipt", done: f.receipts > 0, path: "/ocr/scan" },
-    { key: "payments", weight: 5, label: "Get paid faster", done: f.paymentsConnected, path: "/business" },
+    { key: "payments", weight: 5, label: "Get paid faster", done: f.paymentsConnected, path: "/payments" },
     { key: "card", weight: 20, label: "Add your card", done: f.cardSaved, path: "/billing" },
   ]
   const doneCount = steps.filter((s) => s.done).length
