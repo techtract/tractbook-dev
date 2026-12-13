@@ -6,6 +6,7 @@ import BottomNav from "../../components/BottomNav"
 import { invoiceState, invoiceStatusInfo } from "../../lib/documentStatus"
 import { PAGE_SIZE, Pager, ROW, StatusPill, TABLE_WRAP, TD, TH, paginate, toneFor } from "../../components/ui/TableBits"
 import { DateRangeControl, ProgressStrip, SearchBox, SortControl, SortTH, StatCard, ToolbarButton } from "../../components/ui/ListBits"
+import ClearFiltersButton from "../../components/ui/ClearFiltersButton"
 import { type CustomDates, type DateRange, type Sort, downloadCsv, inDateRange, money, printTable, sortRows } from "../../lib/listTools"
 
 interface InvoiceRow {
@@ -299,6 +300,10 @@ export default function InvoiceDashboard() {
           onCustom={(c) => { setCustom(c); setPage(0) }}
         />
         <SortControl sort={sort} onSort={chooseSort} />
+        <ClearFiltersButton
+          active={search !== "" || range !== "all" || filter !== "all"}
+          onClick={() => { setSearch(""); setRange("all"); setCustom({ from: "", to: "" }); setFilter("all"); setPage(0) }}
+        />
         <ToolbarButton onClick={handlePrint} disabled={actionRows.length === 0}>
           Print{selectedRows.length > 0 ? ` (${selectedRows.length})` : ""}
         </ToolbarButton>

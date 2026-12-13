@@ -3,6 +3,8 @@ import { supabase } from "../../lib/supabase"
 import { useAccount } from "../../hooks/useAccount"
 import { useNavigate } from "react-router-dom"
 import { useToast } from "../../components/ui/Toast"
+import TxnFilterBar from "../../components/ui/TxnFilterBar"
+import { NO_FILTER, filterTxns, sortTxns, type TxnFilter, type TxnSort, type TxnSortKey } from "../../lib/txnFilters"
 
 interface BankAccount {
   id: string
@@ -20,6 +22,32 @@ interface BankTransaction {
   currency: string
   pending: boolean
   match_status: "unmatched" | "suggested" | "matched" | "ignored"
+  import_batch_id: string | null
+}
+
+interface ImportBatch {
+  id: string
+  file_name: string | null
+  sheet_name: string | null
+}
+
+const PAGE_SIZE = 1000
+
+// Every transaction of the business, a page at a time, so filters never miss older rows.
+async function loadAll(businessId: string) {
+  const all: BankTransaction[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("bank_transactions")
+      .select("id, bank_account_id, posted_date, name, merchant_name, amount, currency, pending, match_status, import_batch_id")
+      .eq("business_id", businessId)
+      .order("posted_date", { ascending: false })
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1)
+    if (error) return { data: all, error }
+    all.push(...((data || []) as BankTransaction[]))
+    if ((data || []).length < PAGE_SIZE) return { data: all, error: null }
+  }
 }
 
 type StatusFilter = "all" | "unmatched" | "suggested" | "matched"
@@ -63,28 +91,27 @@ export default function BankTransactions() {
 
   const [status, setStatus] = useState<StatusFilter>("all")
   const [accountId, setAccountId] = useState("all")
-  const [search, setSearch] = useState("")
-  const [newestFirst, setNewestFirst] = useState(true)
+  const [imports, setImports] = useState<ImportBatch[]>([])
+  const [source, setSource] = useState("all")
+  const [filter, setFilter] = useState<TxnFilter>(NO_FILTER)
+  const [sort, setSort] = useState<TxnSort>({ key: "date", dir: "desc" })
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
   const load = useCallback(async () => {
     if (!businessId) return
-    const [accRes, txRes] = await Promise.all([
+    const [accRes, txRes, impRes] = await Promise.all([
       supabase.from("bank_accounts").select("id, name, mask").eq("business_id", businessId).order("name"),
-      supabase
-        .from("bank_transactions")
-        .select("id, bank_account_id, posted_date, name, merchant_name, amount, currency, pending, match_status")
-        .eq("business_id", businessId)
-        .order("posted_date", { ascending: false })
-        .limit(1000),
+      loadAll(businessId),
+      supabase.from("bank_import_batches").select("id, file_name, sheet_name").eq("business_id", businessId).order("created_at", { ascending: false }),
     ])
     if (accRes.error || txRes.error) {
       setError("Could not load your transactions.")
     } else {
       setAccounts((accRes.data || []) as BankAccount[])
-      setRows((txRes.data || []) as BankTransaction[])
+      setRows(txRes.data)
+      setImports((impRes.data || []) as ImportBatch[])
     }
     setLoading(false)
   }, [businessId])
@@ -128,18 +155,37 @@ export default function BankTransactions() {
   }, [rows])
 
   const visible = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    const list = rows.filter((r) => {
-      if (status !== "all" && r.match_status !== status) return false
-      if (accountId !== "all" && r.bank_account_id !== accountId) return false
-      if (q && !`${r.name || ""} ${r.merchant_name || ""}`.toLowerCase().includes(q)) return false
-      return true
-    })
-    list.sort((a, b) =>
-      newestFirst ? b.posted_date.localeCompare(a.posted_date) : a.posted_date.localeCompare(b.posted_date)
+    const list = rows
+      .filter((r) => {
+        if (status !== "all" && r.match_status !== status) return false
+        if (accountId !== "all" && r.bank_account_id !== accountId) return false
+        if (source === "feed") return !r.import_batch_id
+        return source === "all" || r.import_batch_id === source
+      })
+      .map((row) => ({ row, posted_date: row.posted_date, amount: Number(row.amount), name: [row.merchant_name, row.name].filter(Boolean).join(" ") }))
+    return sortTxns(filterTxns(list, filter), sort).map((t) => t.row)
+  }, [rows, status, accountId, source, filter, sort])
+
+  const otherFilterOn = status !== "all" || accountId !== "all" || source !== "all"
+
+  function clearOthers() {
+    setStatus("all")
+    setAccountId("all")
+    setSource("all")
+    setConfirming(false)
+  }
+
+  // A heading that sorts its column. Clicking it again reverses the order.
+  const sortHead = (key: TxnSortKey, label: string, right = false) => {
+    const active = sort.key === key
+    return (
+      <th className={`px-4 py-3 whitespace-nowrap ${right ? "text-right" : ""}`} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+        <button type="button" onClick={() => setSort({ key, dir: active && sort.dir === "asc" ? "desc" : "asc" })} className="font-semibold">
+          {label} <span aria-hidden="true" className={active ? "text-brand-blue" : "text-gray-400"}>{active ? (sort.dir === "asc" ? "\u25B2" : "\u25BC") : "\u2195"}</span>
+        </button>
+      </th>
     )
-    return list
-  }, [rows, status, accountId, search, newestFirst])
+  }
 
   const canSync = CAN_SYNC_ROLES.includes(acct.role)
 
@@ -239,33 +285,30 @@ export default function BankTransactions() {
             {c.label}
           </button>
         ))}
-        <select
-          value={accountId}
-          onChange={(e) => setAccountId(e.target.value)}
-          aria-label="Account"
-          className="h-10 px-3 rounded-full border border-[#D1D5DB] text-sm bg-white"
-        >
-          <option value="all">All accounts</option>
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>{accountName.get(a.id)}</option>
-          ))}
-        </select>
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search description"
-          aria-label="Search transactions"
-          className="h-10 px-4 rounded-full border border-[#D1D5DB] text-sm flex-1 min-w-[160px]"
-        />
-        <button
-          type="button"
-          onClick={() => setNewestFirst((v) => !v)}
-          className="h-10 px-4 rounded-full border border-[#D1D5DB] text-sm font-semibold bg-white"
-        >
-          Date {newestFirst ? "↓" : "↑"}
-        </button>
       </div>
+
+      <div className="mb-3">
+        <TxnFilterBar value={filter} onChange={(f) => { setFilter(f); setConfirming(false) }} extraActive={otherFilterOn} onClear={clearOthers}>
+          <select value={accountId} onChange={(e) => { setAccountId(e.target.value); setConfirming(false) }} aria-label="Account" className="h-10 max-w-[220px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-800">
+            <option value="all">All accounts</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>{accountName.get(a.id)}</option>
+            ))}
+          </select>
+          {imports.length > 0 && (
+            <select value={source} onChange={(e) => { setSource(e.target.value); setConfirming(false) }} aria-label="Source" className="h-10 max-w-[220px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-800">
+              <option value="all">All sources</option>
+              <option value="feed">Bank connection</option>
+              {imports.map((b) => (
+                <option key={b.id} value={b.id}>{[b.file_name || "Imported file", b.sheet_name].filter(Boolean).join(", ")}</option>
+              ))}
+            </select>
+          )}
+        </TxnFilterBar>
+      </div>
+      {!loading && rows.length > 0 && (
+        <p className="mb-3 text-[13px] text-gray-500">Showing {visible.length} of {rows.length} transactions</p>
+      )}
 
       {canSync && pickedVisible.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 mb-3 rounded-xl bg-[#E8EEFC] px-4 py-2.5 text-sm">
@@ -305,11 +348,11 @@ export default function BankTransactions() {
                     <input type="checkbox" aria-label="Select all transactions" checked={allPicked} onChange={toggleAll} className="h-4 w-4 accent-[#0D44DA]" />
                   </th>
                 )}
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Description</th>
+                {sortHead("date", "Date")}
+                {sortHead("description", "Description")}
                 <th className="px-4 py-3">Account</th>
-                <th className="px-4 py-3 text-right">Money in</th>
-                <th className="px-4 py-3 text-right">Money out</th>
+                {sortHead("in", "Money in", true)}
+                {sortHead("out", "Money out", true)}
                 <th className="px-4 py-3">Status</th>
               </tr>
             </thead>
