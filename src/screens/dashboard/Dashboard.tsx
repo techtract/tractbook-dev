@@ -109,16 +109,18 @@ export default function Dashboard() {
     setPaidCount(paid)
     setUnpaidCount(unpaid)
 
-    const [{ count: customerCount }, { count: estimateCount }, { data: biz }] = await Promise.all([
+    const [{ count: customerCount }, { count: estimateCount }, { data: biz }, { data: plan }] = await Promise.all([
       supabase.from("customers").select("id", { count: "exact", head: true }).eq("business_id", membership.business_id),
       supabase.from("estimates").select("id", { count: "exact", head: true }).eq("business_id", membership.business_id),
       supabase.from("businesses").select("stripe_account_id").eq("id", membership.business_id).maybeSingle(),
+      supabase.from("business_subscriptions").select("status, is_early_customer, stripe_subscription_id").eq("business_id", membership.business_id).maybeSingle(),
     ])
     setSetupFacts({
       customers: customerCount || 0,
       documents: (estimateCount || 0) + (invoices?.length || 0),
       receipts: expenseCount || 0,
       paymentsConnected: !!biz?.stripe_account_id,
+      cardSaved: !!plan && (plan.is_early_customer || (!!plan.stripe_subscription_id && plan.status !== "canceled")),
     })
   }
 
