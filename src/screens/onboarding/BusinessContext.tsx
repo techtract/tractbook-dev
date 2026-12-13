@@ -38,7 +38,7 @@ export default function BusinessContext() {
 
   return (
     <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
-      <StepProgress current={5} total={6} />
+      <StepProgress current={5} total={7} />
       <h1 className="text-2xl font-bold mb-1">More About Your Business</h1>
       <p className="text-gray-500 text-sm mb-6">Three quick questions so Klara can tailor Tractbook to you.</p>
 

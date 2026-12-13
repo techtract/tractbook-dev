@@ -149,6 +149,13 @@ export default function Account() {
                 </span>
                 <Chevron />
               </button>
+              <button type="button" className={rowClass} onClick={() => navigate("/billing")}>
+                <span>
+                  <span className="block">Plan &amp; billing</span>
+                  <span className="block text-xs font-normal text-body mt-0.5">Your Tractbook subscription</span>
+                </span>
+                <Chevron />
+              </button>
               <button type="button" className={rowClass} onClick={() => navigate("/customers")}>
                 <span>Customers</span>
                 <Chevron />

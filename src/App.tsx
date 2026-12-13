@@ -1,6 +1,7 @@
 import Account from "./screens/account/Account"
 import Security from "./screens/account/Security"
 import About from "./screens/account/About"
+import Billing from "./screens/account/Billing"
 import Legal from "./screens/account/Legal"
 import Feedback from "./screens/account/Feedback"
 import Verify2FA from "./screens/auth/Verify2FA"
@@ -23,6 +24,7 @@ import TaxDetails from "./screens/onboarding/TaxDetails";
 import Industry from "./screens/onboarding/Industry";
 import BusinessContext from "./screens/onboarding/BusinessContext";
 import InviteAccountant from "./screens/onboarding/InviteAccountant";
+import ChoosePlan from "./screens/onboarding/ChoosePlan";
 import Dashboard from "./screens/dashboard/Dashboard";
 import ComingSoon from "./screens/onboarding/ComingSoon";
 import AuthCallback from "./screens/onboarding/AuthCallback";
@@ -90,6 +92,7 @@ function App() {
         <Route path="/industry" element={<Industry />} />
         <Route path="/business-context" element={<BusinessContext />} />
         <Route path="/invite-accountant" element={<InviteAccountant />} />
+        <Route path="/plan" element={<ChoosePlan />} />
       </Route>
 
       {/* Protected â€” requires a real logged-in session AND an active business */}
@@ -98,6 +101,7 @@ function App() {
         <Route path="/account" element={<Account />} />
         <Route path="/account/security" element={<Security />} />
         <Route path="/account/about" element={<About />} />
+        <Route path="/billing" element={<Billing />} />
         <Route path="/account/legal" element={<Legal />} />
         <Route path="/account/feedback" element={<Feedback />} />
         <Route path="/coming-soon/:feature" element={<ComingSoon />} />

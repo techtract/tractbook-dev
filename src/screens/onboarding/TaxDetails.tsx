@@ -69,7 +69,7 @@ export default function TaxDetails() {
 
   return (
     <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
-      <StepProgress current={3} total={6} />
+      <StepProgress current={3} total={7} />
       <h1 className="text-2xl font-bold mb-1">Business &amp; Tax Details</h1>
       <p className="text-gray-500 text-sm mb-6">We use these for your invoices and tax settings.</p>
 

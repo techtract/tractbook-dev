@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { Wordmark } from "./ui/Wordmark"
+import TrialNotice from "./billing/TrialNotice"
 import { useAccount } from "../hooks/useAccount"
 
 // The frame around every signed-in screen.
@@ -70,6 +71,7 @@ const GROUPS: NavGroup[] = [
 const BOTTOM_ITEMS: NavItem[] = [
   { label: "Agents", path: "/agents", isNew: true },
   { label: "Payments", path: "/coming-soon/payments", soon: true },
+  { label: "Plan & billing", path: "/billing" },
 ]
 
 function isActive(item: NavItem, pathname: string) {
@@ -239,7 +241,10 @@ export default function AppFrame({ children }: { children: ReactNode }) {
           </div>
         </nav>
 
-        <main className="app-main md:flex-1 md:min-w-0 md:overflow-y-auto md:p-8">{children}</main>
+        <main className="app-main md:flex-1 md:min-w-0 md:overflow-y-auto md:p-8">
+          <TrialNotice />
+          {children}
+        </main>
       </div>
     </div>
   )
