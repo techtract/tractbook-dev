@@ -5,8 +5,8 @@ import { supabase } from "../../lib/supabase"
 import BottomNav from "../../components/BottomNav"
 import { invoiceState, invoiceStatusInfo } from "../../lib/documentStatus"
 import { PAGE_SIZE, Pager, ROW, StatusPill, TABLE_WRAP, TD, TH, paginate, toneFor } from "../../components/ui/TableBits"
-import { ProgressStrip, SearchBox, StatCard, ToolbarButton } from "../../components/ui/ListBits"
-import { DATE_RANGES, type DateRange, downloadCsv, inDateRange, money, printTable } from "../../lib/listTools"
+import { DateRangeControl, ProgressStrip, SearchBox, SortControl, SortTH, StatCard, ToolbarButton } from "../../components/ui/ListBits"
+import { type CustomDates, type DateRange, type Sort, downloadCsv, inDateRange, money, printTable, sortRows } from "../../lib/listTools"
 
 interface InvoiceRow {
   id: string
@@ -43,6 +43,8 @@ export default function InvoiceDashboard() {
   const [filter, setFilter] = useState<Filter>("all")
   const [search, setSearch] = useState("")
   const [range, setRange] = useState<DateRange>("all")
+  const [custom, setCustom] = useState<CustomDates>({ from: "", to: "" })
+  const [sort, setSort] = useState<Sort>({ key: "added", dir: "desc" })
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [page, setPage] = useState(0)
 
@@ -102,11 +104,11 @@ export default function InvoiceDashboard() {
   }
 
   // The cards and chip counts follow the date range; the table also follows the chip and the search.
-  const inRange = useMemo(() => invoices.filter((i) => inDateRange(i.invoice_date, range)), [invoices, range])
+  const inRange = useMemo(() => invoices.filter((i) => inDateRange(i.invoice_date, range, new Date(), custom)), [invoices, range, custom])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return inRange.filter((i) => {
+    const matching = inRange.filter((i) => {
       if (!matchesFilter(i, filter)) return false
       if (!q) return true
       const info = invoiceStatusInfo(i.status, i.due_date)
@@ -117,7 +119,18 @@ export default function InvoiceDashboard() {
         i.total.toFixed(2).includes(q)
       )
     })
-  }, [inRange, filter, search])
+    return sortRows(matching, sort, {
+      date: (r) => r.invoice_date,
+      number: (r) => r.invoice_number,
+      customer: (r) => r.customer_name,
+      amount: (r) => r.total,
+    })
+  }, [inRange, filter, search, sort])
+
+  function chooseSort(s: Sort) {
+    setSort(s)
+    setPage(0)
+  }
 
   const totalOf = (f: Filter) => inRange.filter((i) => matchesFilter(i, f)).reduce((s, i) => s + i.total, 0)
   const countOf = (f: Filter) => inRange.filter((i) => matchesFilter(i, f)).length
@@ -279,16 +292,13 @@ export default function InvoiceDashboard() {
 
       <div className="flex flex-wrap gap-2 mb-3">
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(0) }} placeholder="Search customer, number, status or amount" />
-        <select
-          value={range}
-          onChange={(e) => { setRange(e.target.value as DateRange); setPage(0) }}
-          aria-label="Date range"
-          className="shrink-0 border border-gray-300 rounded-lg px-2 py-2 text-xs font-semibold text-gray-700 bg-white"
-        >
-          {DATE_RANGES.map((r) => (
-            <option key={r.value} value={r.value}>{r.label}</option>
-          ))}
-        </select>
+        <DateRangeControl
+          range={range}
+          custom={custom}
+          onRange={(r) => { setRange(r); setPage(0) }}
+          onCustom={(c) => { setCustom(c); setPage(0) }}
+        />
+        <SortControl sort={sort} onSort={chooseSort} />
         <ToolbarButton onClick={handlePrint} disabled={actionRows.length === 0}>
           Print{selectedRows.length > 0 ? ` (${selectedRows.length})` : ""}
         </ToolbarButton>
@@ -351,10 +361,10 @@ export default function InvoiceDashboard() {
                 <th className={`${TH} w-8`}>
                   <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll} aria-label="Select all" />
                 </th>
-                <th className={TH}>Date</th>
-                <th className={TH}>No.</th>
-                <th className={TH}>Customer</th>
-                <th className={`${TH} text-right`}>Amount</th>
+                <SortTH label="Date" column="date" sort={sort} onSort={chooseSort} />
+                <SortTH label="No." column="number" sort={sort} onSort={chooseSort} />
+                <SortTH label="Customer" column="customer" sort={sort} onSort={chooseSort} />
+                <SortTH label="Amount" column="amount" sort={sort} onSort={chooseSort} right />
                 <th className={TH}>Status</th>
                 <th className={TH}>Due</th>
                 <th className={`${TH} text-right`}>Action</th>

@@ -1,4 +1,8 @@
 import type { ReactNode } from "react"
+import { type CustomDates, DATE_RANGES, type DateRange, SORT_OPTIONS, type Sort, type SortKey, nextSort } from "../../lib/listTools"
+import { TH } from "./TableBits"
+
+const CONTROL = "shrink-0 border border-gray-300 rounded-lg px-2 py-2 text-xs font-semibold text-gray-700 bg-white"
 
 /** A clickable summary card: label, amount, count and a progress bar showing its share of the total. */
 export function StatCard({
@@ -111,5 +115,79 @@ export function ToolbarButton({
     >
       {children}
     </button>
+  )
+}
+
+/** The date range list. "Custom dates" adds From and To boxes. */
+export function DateRangeControl({
+  range,
+  custom,
+  onRange,
+  onCustom,
+}: {
+  range: DateRange
+  custom: CustomDates
+  onRange: (r: DateRange) => void
+  onCustom: (c: CustomDates) => void
+}) {
+  const backwards = range === "custom" && !!custom.from && !!custom.to && custom.from > custom.to
+  return (
+    <>
+      <select value={range} onChange={(e) => onRange(e.target.value as DateRange)} aria-label="Date range" className={CONTROL}>
+        {DATE_RANGES.map((r) => (
+          <option key={r.value} value={r.value}>{r.label}</option>
+        ))}
+      </select>
+      {range === "custom" && (
+        <div className="shrink-0 flex items-center gap-2">
+          <input type="date" value={custom.from} onChange={(e) => onCustom({ ...custom, from: e.target.value })} aria-label="From date" className={CONTROL} />
+          <span className="text-xs text-gray-500">to</span>
+          <input type="date" value={custom.to} onChange={(e) => onCustom({ ...custom, to: e.target.value })} aria-label="To date" className={CONTROL} />
+        </div>
+      )}
+      {backwards && <p role="alert" className="w-full text-xs text-red-600">The From date is after the To date.</p>}
+    </>
+  )
+}
+
+export function SortControl({ sort, onSort }: { sort: Sort; onSort: (s: Sort) => void }) {
+  return (
+    <select
+      value={`${sort.key}:${sort.dir}`}
+      onChange={(e) => {
+        const [key, dir] = e.target.value.split(":")
+        onSort({ key: key as SortKey, dir: dir as Sort["dir"] })
+      }}
+      aria-label="Sort by"
+      className={CONTROL}
+    >
+      {SORT_OPTIONS.map((o) => (
+        <option key={o.value} value={o.value}>{o.label}</option>
+      ))}
+    </select>
+  )
+}
+
+/** A table heading that sorts its column when clicked. */
+export function SortTH({
+  label,
+  column,
+  sort,
+  onSort,
+  right,
+}: {
+  label: string
+  column: SortKey
+  sort: Sort
+  onSort: (s: Sort) => void
+  right?: boolean
+}) {
+  const active = sort.key === column
+  return (
+    <th className={`${TH} whitespace-nowrap ${right ? "text-right" : ""}`} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+      <button type="button" onClick={() => onSort(nextSort(sort, column))} className="uppercase tracking-wide font-semibold">
+        {label} <span aria-hidden="true" className={active ? "text-blue-700" : "text-gray-400"}>{active ? (sort.dir === "asc" ? "\u25B2" : "\u25BC") : "\u2195"}</span>
+      </button>
+    </th>
   )
 }

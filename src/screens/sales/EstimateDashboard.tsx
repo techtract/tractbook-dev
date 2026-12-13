@@ -5,8 +5,8 @@ import { supabase } from "../../lib/supabase"
 import BottomNav from "../../components/BottomNav"
 import { estimateStatusInfo } from "../../lib/documentStatus"
 import { PAGE_SIZE, Pager, ROW, StatusPill, TABLE_WRAP, TD, TH, paginate, toneFor } from "../../components/ui/TableBits"
-import { ProgressStrip, SearchBox, StatCard, ToolbarButton } from "../../components/ui/ListBits"
-import { DATE_RANGES, type DateRange, downloadCsv, inDateRange, money, printTable } from "../../lib/listTools"
+import { DateRangeControl, ProgressStrip, SearchBox, SortControl, SortTH, StatCard, ToolbarButton } from "../../components/ui/ListBits"
+import { type CustomDates, type DateRange, type Sort, downloadCsv, inDateRange, money, printTable, sortRows } from "../../lib/listTools"
 
 interface EstimateRow {
   id: string
@@ -45,6 +45,8 @@ export default function EstimateDashboard() {
   const [filter, setFilter] = useState<Filter>("all")
   const [search, setSearch] = useState("")
   const [range, setRange] = useState<DateRange>("all")
+  const [custom, setCustom] = useState<CustomDates>({ from: "", to: "" })
+  const [sort, setSort] = useState<Sort>({ key: "added", dir: "desc" })
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [showKlaraBanner, setShowKlaraBanner] = useState(true)
   const [classifyingId, setClassifyingId] = useState<string | null>(null)
@@ -125,11 +127,11 @@ export default function EstimateDashboard() {
   }
 
   // Everything below the date range: the cards and chip counts follow the range, the table also follows chip and search.
-  const inRange = useMemo(() => estimates.filter((e) => inDateRange(e.estimate_date, range)), [estimates, range])
+  const inRange = useMemo(() => estimates.filter((e) => inDateRange(e.estimate_date, range, new Date(), custom)), [estimates, range, custom])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return inRange.filter((e) => {
+    const matching = inRange.filter((e) => {
       if (filter !== "all" && stateOf(e) !== filter) return false
       if (!q) return true
       const info = estimateStatusInfo(e.status, e.due_date)
@@ -141,7 +143,18 @@ export default function EstimateDashboard() {
         e.total.toFixed(2).includes(q)
       )
     })
-  }, [inRange, filter, search])
+    return sortRows(matching, sort, {
+      date: (r) => r.estimate_date,
+      number: (r) => r.estimate_number,
+      customer: (r) => r.customer_name,
+      amount: (r) => r.total,
+    })
+  }, [inRange, filter, search, sort])
+
+  function chooseSort(s: Sort) {
+    setSort(s)
+    setPage(0)
+  }
 
   const sum = (state: string) => inRange.filter((e) => stateOf(e) === state).reduce((s, e) => s + e.total, 0)
   const count = (state: string) => inRange.filter((e) => stateOf(e) === state).length
@@ -293,16 +306,13 @@ export default function EstimateDashboard() {
 
       <div className="flex flex-wrap gap-2 mb-3">
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(0) }} placeholder="Search customer, number, status or amount" />
-        <select
-          value={range}
-          onChange={(e) => { setRange(e.target.value as DateRange); setPage(0) }}
-          aria-label="Date range"
-          className="shrink-0 border border-gray-300 rounded-lg px-2 py-2 text-xs font-semibold text-gray-700 bg-white"
-        >
-          {DATE_RANGES.map((r) => (
-            <option key={r.value} value={r.value}>{r.label}</option>
-          ))}
-        </select>
+        <DateRangeControl
+          range={range}
+          custom={custom}
+          onRange={(r) => { setRange(r); setPage(0) }}
+          onCustom={(c) => { setCustom(c); setPage(0) }}
+        />
+        <SortControl sort={sort} onSort={chooseSort} />
         <ToolbarButton onClick={handlePrint} disabled={actionRows.length === 0}>
           Print{selectedRows.length > 0 ? ` (${selectedRows.length})` : ""}
         </ToolbarButton>
@@ -368,10 +378,10 @@ export default function EstimateDashboard() {
                 <th className={`${TH} w-8`}>
                   <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll} aria-label="Select all" />
                 </th>
-                <th className={TH}>Date</th>
-                <th className={TH}>No.</th>
-                <th className={TH}>Customer</th>
-                <th className={`${TH} text-right`}>Amount</th>
+                <SortTH label="Date" column="date" sort={sort} onSort={chooseSort} />
+                <SortTH label="No." column="number" sort={sort} onSort={chooseSort} />
+                <SortTH label="Customer" column="customer" sort={sort} onSort={chooseSort} />
+                <SortTH label="Amount" column="amount" sort={sort} onSort={chooseSort} right />
                 <th className={TH}>Status</th>
                 <th className={TH}>Category</th>
                 <th className={`${TH} text-right`}>Action</th>
