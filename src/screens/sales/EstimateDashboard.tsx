@@ -398,7 +398,7 @@ export default function EstimateDashboard() {
                     <td className={`${TD} whitespace-nowrap`}>{e.estimate_date}</td>
                     <td className={`${TD} whitespace-nowrap`}>{e.estimate_number}</td>
                     <td className={`${TD} font-semibold`}>{e.customer_name}</td>
-                    <td className={`${TD} text-right font-semibold whitespace-nowrap`}>${e.total.toFixed(2)}</td>
+                    <td className={`${TD} text-right font-semibold whitespace-nowrap`}>{money(e.total)}</td>
                     <td className={TD}><StatusPill tone={toneFor(info.state === "declined" ? "void" : info.state, info.text)}>{info.text}</StatusPill></td>
                     <td className={TD}>
                       {e.business_line_category ? (
@@ -436,7 +436,7 @@ export default function EstimateDashboard() {
               >
                 <div className="flex justify-between items-start mb-1">
                   <span className="font-semibold text-gray-900 text-sm">{e.customer_name}</span>
-                  <span className="font-bold text-gray-900 text-sm">${e.total.toFixed(2)}</span>
+                  <span className="font-bold text-gray-900 text-sm">{money(e.total)}</span>
                 </div>
                 <div className="flex justify-between items-center mb-2">
                   <span className="text-xs text-gray-400">

@@ -4,6 +4,8 @@ import { supabase } from "../../lib/supabase"
 import { useAccount } from "../../hooks/useAccount"
 import { useToast } from "../../components/ui/Toast"
 import ConfirmDialog from "../../components/ui/ConfirmDialog"
+import TxnFilterBar from "../../components/ui/TxnFilterBar"
+import { NO_FILTER, filterTxns, isFiltered, sortTxns, type TxnFilter, type TxnSort, type TxnSortKey } from "../../lib/txnFilters"
 import { STATEMENT_BUCKET, proofLabel, sha256Hex, shortHash, totalsOf, type ImportBatch, type SetAsideRow } from "../../lib/statementImports"
 
 type Tab = "uploaded" | "prepared" | "notimported" | "balance"
@@ -42,6 +44,8 @@ export default function ImportDetail() {
   const [grid, setGrid] = useState<string[][] | null>(null)
   const [fingerprint, setFingerprint] = useState<"checking" | "match" | "mismatch" | "unavailable">("checking")
   const [shown, setShown] = useState(PAGE)
+  const [filter, setFilter] = useState<TxnFilter>(NO_FILTER)
+  const [sort, setSort] = useState<TxnSort>({ key: "row", dir: "asc" })
   const [loadError, setLoadError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [reason, setReason] = useState("")
@@ -109,7 +113,10 @@ export default function ImportDetail() {
     }
   }, [tab, batch, grid])
 
+  const visible = useMemo(() => sortTxns(filterTxns(prepared, filter), sort), [prepared, filter, sort])
   const totals = useMemo(() => totalsOf(prepared), [prepared])
+  const shownTotals = useMemo(() => totalsOf(visible), [visible])
+  const filtering = isFiltered(filter)
   const importedRows = useMemo(() => new Set(prepared.map((p) => p.source_row).filter((n): n is number => n !== null)), [prepared])
   const asideRows = useMemo(() => new Set(setAside.map((s) => s.source_row)), [setAside])
 
@@ -194,10 +201,22 @@ export default function ImportDetail() {
   const justDone = search.get("done") === "1"
   const tone = { ok: "bg-[#e6f4e8] text-[#1f6b2a]", bad: "bg-[#fde8e6] text-[#8a1c14]", none: "bg-[#eef0f6] text-gray-700" }[p.tone]
   const box = "rounded-2xl border border-[#e2e2e2] bg-white"
-  const th = "px-3 py-2 text-[12px] font-bold tracking-wider text-gray-600"
+  const th = "whitespace-nowrap px-3 py-3 text-[12px] font-bold tracking-wider text-gray-600"
+
+  // A heading that sorts its column. Clicking it again reverses the order.
+  const sortHead = (key: TxnSortKey, label: string, right = false) => {
+    const active = sort.key === key
+    return (
+      <th className={`${th} ${right ? "text-right" : ""}`} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+        <button type="button" onClick={() => { setSort({ key, dir: active && sort.dir === "asc" ? "desc" : "asc" }); setShown(PAGE) }} className="font-bold tracking-wider">
+          {label} <span aria-hidden="true" className={active ? "text-brand-blue" : "text-gray-400"}>{active ? (sort.dir === "asc" ? "\u25B2" : "\u25BC") : "\u2195"}</span>
+        </button>
+      </th>
+    )
+  }
 
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-7xl">
       <button type="button" onClick={() => navigate("/banking/imports")} className="mb-3 text-[14px] font-semibold text-brand-blue hover:underline">Import history</button>
 
       {justDone && (
@@ -286,37 +305,45 @@ export default function ImportDetail() {
       )}
 
       {tab === "prepared" && (
-        <section className={`${box} overflow-x-auto`}>
-          <table className="w-full min-w-[560px] text-left text-[14px]">
-            <thead><tr className="border-b border-[#eee]"><th className={th}>ROW IN FILE</th><th className={th}>DATE</th><th className={th}>DESCRIPTION</th><th className={`${th} text-right`}>MONEY OUT</th><th className={`${th} text-right`}>MONEY IN</th></tr></thead>
-            <tbody>
-              {prepared.slice(0, shown).map((t, i) => (
-                <tr key={`${t.source_row}-${i}`} className="border-b border-[#f3f3f3] last:border-b-0">
-                  <td className="px-3 py-2 text-gray-500">{t.source_row ?? ""}</td>
-                  <td className="whitespace-nowrap px-3 py-2">{t.posted_date}</td>
-                  <td className="px-3 py-2">{t.name}</td>
-                  <td className="px-3 py-2 text-right">{Number(t.amount) < 0 ? money(Math.abs(Number(t.amount))) : ""}</td>
-                  <td className="px-3 py-2 text-right text-[#1f6b2a]">{Number(t.amount) > 0 ? money(Number(t.amount)) : ""}</td>
-                </tr>
-              ))}
-            </tbody>
-            {prepared.length > 0 && (
-              <tfoot>
-                <tr className="border-t-2 border-[#d9d9d9] bg-[#f8f9ff] font-bold">
-                  <td className="px-3 py-2" colSpan={3}>Total of {totals.count} transactions</td>
-                  <td className="px-3 py-2 text-right">{money(totals.moneyOut)}</td>
-                  <td className="px-3 py-2 text-right text-[#1f6b2a]">{money(totals.moneyIn)}</td>
-                </tr>
-                <tr className="bg-[#f8f9ff]">
-                  <td className="px-3 pb-2 text-[13px] text-gray-600" colSpan={3}>Net (money in minus money out). Our totals of these rows, not the bank&apos;s.</td>
-                  <td className="px-3 pb-2 text-right text-[13px] font-semibold" colSpan={2}>{money(totals.net)}</td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-          {prepared.length === 0 && <p className="px-5 py-4 text-[14px] text-gray-600">No transactions from this import are in Tractbook.</p>}
-          {prepared.length > shown && <div className="p-3"><button type="button" onClick={() => setShown((n) => n + PAGE)} className="h-9 rounded-lg border border-brand-blue bg-white px-4 text-[13px] font-semibold text-brand-blue">Show more ({prepared.length - shown} left)</button></div>}
-        </section>
+        <>
+          {prepared.length > 0 && (
+            <div className="mb-3">
+              <TxnFilterBar value={filter} onChange={(f) => { setFilter(f); setShown(PAGE) }} />
+            </div>
+          )}
+          <section className={`${box} overflow-x-auto`}>
+            <table className="w-full min-w-[640px] text-left text-[14px]">
+              <thead><tr className="border-b border-[#eee]">{sortHead("row", "ROW")}{sortHead("date", "DATE")}{sortHead("description", "DESCRIPTION")}{sortHead("out", "MONEY OUT", true)}{sortHead("in", "MONEY IN", true)}</tr></thead>
+              <tbody>
+                {visible.slice(0, shown).map((t, i) => (
+                  <tr key={`${t.source_row}-${i}`} className="border-b border-[#f3f3f3] last:border-b-0">
+                    <td className="w-20 px-3 py-2 text-gray-500">{t.source_row ?? ""}</td>
+                    <td className="w-32 whitespace-nowrap px-3 py-2">{t.posted_date}</td>
+                    <td className="px-3 py-2">{t.name}</td>
+                    <td className="w-36 whitespace-nowrap px-3 py-2 text-right">{Number(t.amount) < 0 ? money(Math.abs(Number(t.amount))) : ""}</td>
+                    <td className="w-36 whitespace-nowrap px-3 py-2 text-right text-[#1f6b2a]">{Number(t.amount) > 0 ? money(Number(t.amount)) : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+              {visible.length > 0 && (
+                <tfoot>
+                  <tr className="border-t-2 border-[#d9d9d9] bg-[#f8f9ff] font-bold">
+                    <td className="px-3 py-2" colSpan={3}>{filtering ? `Total of ${shownTotals.count} matching transactions (of ${totals.count})` : `Total of ${totals.count} transactions`}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">{money(shownTotals.moneyOut)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right text-[#1f6b2a]">{money(shownTotals.moneyIn)}</td>
+                  </tr>
+                  <tr className="bg-[#f8f9ff]">
+                    <td className="px-3 pb-2 text-[13px] text-gray-600" colSpan={3}>Net (money in minus money out). Our totals of these rows, not the bank&apos;s.</td>
+                    <td className="whitespace-nowrap px-3 pb-2 text-right text-[13px] font-semibold" colSpan={2}>{money(shownTotals.net)}</td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+            {prepared.length === 0 && <p className="px-5 py-4 text-[14px] text-gray-600">No transactions from this import are in Tractbook.</p>}
+            {prepared.length > 0 && visible.length === 0 && <p className="px-5 py-4 text-[14px] text-gray-600">No transactions match these filters.</p>}
+            {visible.length > shown && <div className="p-3"><button type="button" onClick={() => setShown((n) => n + PAGE)} className="h-9 rounded-lg border border-brand-blue bg-white px-4 text-[13px] font-semibold text-brand-blue">Show more ({visible.length - shown} left)</button></div>}
+          </section>
+        </>
       )}
 
       {tab === "notimported" && (
@@ -327,7 +354,7 @@ export default function ImportDetail() {
             <p className="px-5 py-4 text-[14px] text-gray-600">Every row in the file was imported.</p>
           ) : (
             <table className="w-full min-w-[560px] text-left text-[14px]">
-              <thead><tr className="border-b border-[#eee]"><th className={th}>ROW IN FILE</th><th className={th}>WHY IT WAS SET ASIDE</th><th className={th}>WHAT YOUR FILE SAYS</th><th className={th}></th></tr></thead>
+              <thead><tr className="border-b border-[#eee]"><th className={th}>ROW</th><th className={th}>WHY IT WAS SET ASIDE</th><th className={th}>WHAT YOUR FILE SAYS</th><th className={th}></th></tr></thead>
               <tbody>
                 {setAside.map((s) => (
                   <Fragment key={s.id}>
