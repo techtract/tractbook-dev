@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { beforeStop } from "../_shared/text.ts"
 
 // Public (no login) estimate response: the customer accepts (typed name) or declines.
 // Deploy with --no-verify-jwt. The random share token is the only key, same as public-document.
@@ -59,8 +60,8 @@ async function notify(db: any, est: any, customer: any, action: "accept" | "decl
     if (action === "accept" && customer?.email) {
       await send(customer.email, `You accepted estimate ${est.estimate_number} from ${businessName}`, wrap(`
         <p>Hi ${esc(customer.name || "there")},</p>
-        <p>Thank you. You accepted estimate <strong>${esc(est.estimate_number)}</strong> (${esc(money)}) from ${esc(businessName)}.</p>
-        <p style="font-size:12px;color:#6b7280">Reply to this email to reach ${esc(businessName)}.</p>
+        <p>Thank you. You accepted estimate <strong>${esc(est.estimate_number)}</strong> (${esc(money)}) from ${esc(beforeStop(businessName))}.</p>
+        <p style="font-size:12px;color:#6b7280">Reply to this email to reach ${esc(beforeStop(businessName))}.</p>
         <p style="font-size:12px;color:#9ca3af">Sent with Tractbook</p>`))
     }
   } catch (e) {

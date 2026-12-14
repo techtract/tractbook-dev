@@ -30,6 +30,7 @@ export default function VerifyPhone() {
   const [phone, setPhone] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [touched, setTouched] = useState(false)
 
   const rawDigits = phone.replace(/\D/g, "")
   const canSubmit = isValidNANPNumber(phone) && !loading
@@ -105,11 +106,12 @@ export default function VerifyPhone() {
             type="tel"
             value={formatPhoneDisplay(phone)}
             onChange={(e) => setPhone(e.target.value)}
+            onBlur={() => setTouched(true)}
             placeholder="(555) 123-4567"
             className="flex-1 px-4 py-3 outline-none"
           />
         </div>
-        <p className="text-red-500 text-xs">
+        <p className={`text-xs ${touched && rawDigits.length > 0 && !isValidNANPNumber(phone) ? "text-red-500" : "text-gray-500"}`}>
           Valid US/Canadian phone numbers only.
           <br />
           Message and data rates may apply.

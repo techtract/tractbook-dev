@@ -61,6 +61,17 @@ export default function PrintEstimate({ data }: { data?: PrintEstimateData } = {
     setItems(lineItems || [])
   }
 
+  // The browser uses the page title as the file name when saving a PDF
+  const fileTitle = estimate ? ["Estimate " + estimate.estimate_number, business?.name?.replace(/\.+\s*$/, "")].filter(Boolean).join(" - ") : null
+  useEffect(() => {
+    if (!fileTitle) return
+    const before = document.title
+    document.title = fileTitle
+    return () => {
+      document.title = before
+    }
+  }, [fileTitle])
+
   if (!estimate) return <p style={{ padding: 40 }}>Loading...</p>
 
   const isDraft = !estimate.sent_at && estimate.status !== "sent"

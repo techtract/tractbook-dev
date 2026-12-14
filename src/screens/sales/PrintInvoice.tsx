@@ -61,6 +61,17 @@ export default function PrintInvoice({ data }: { data?: PrintInvoiceData } = {})
     const sum = (payments || []).reduce((s, p) => s + Number(p.amount), 0)
     setPaidTotal(sum)
   }
+  // The browser uses the page title as the file name when saving a PDF
+  const fileTitle = invoice ? ["Invoice " + invoice.invoice_number, business?.name?.replace(/\.+\s*$/, "")].filter(Boolean).join(" - ") : null
+  useEffect(() => {
+    if (!fileTitle) return
+    const before = document.title
+    document.title = fileTitle
+    return () => {
+      document.title = before
+    }
+  }, [fileTitle])
+
   if (!invoice) return <p style={{ padding: 40 }}>Loading...</p>
 
   const isDraft = !invoice.sent_at && invoice.status !== "sent" && invoice.status !== "paid" && invoice.status !== "void"

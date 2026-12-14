@@ -42,8 +42,7 @@ export default function InvoiceDetail() {
   const [savingNote, setSavingNote] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [showActions, setShowActions] = useState(false)
-  const [gettingLink, setGettingLink] = useState(false)
-  const [paymentLinkError, setPaymentLinkError] = useState<string | null>(null)
+  const [linkNote, setLinkNote] = useState<string | null>(null)
 
   useEffect(() => {
     loadInvoice()
@@ -176,43 +175,15 @@ export default function InvoiceDetail() {
     navigate("/invoices")
   }
 
-  async function handleGetPaymentLink() {
-    if (!id) return
-    setGettingLink(true)
-    setPaymentLinkError(null)
-
-    const { data: sessionData } = await supabase.auth.getSession()
-    const accessToken = sessionData.session?.access_token
-
-    if (!accessToken) {
-      setPaymentLinkError("You must be signed in.")
-      setGettingLink(false)
-      return
+  // The same link the emailed invoice uses. Paying from it records the payment on this invoice.
+  async function handleCopyLink() {
+    const url = `https://start.tractbook.com/view/invoice/${invoice.share_token}`
+    try {
+      await navigator.clipboard.writeText(url)
+      setLinkNote("Link copied. Send it to your customer.")
+    } catch {
+      setLinkNote(url)
     }
-
-    const res = await fetch(
-      `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-invoice-checkout`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ invoice_id: id }),
-      }
-    )
-
-    const data = await res.json()
-
-    setGettingLink(false)
-
-    if (!res.ok || data.error) {
-      setPaymentLinkError(data.error || "Could not create payment link.")
-      return
-    }
-
-    navigator.clipboard.writeText(data.url).catch(() => {})
-    window.open(data.url, "_blank")
   }
 
   if (loading) {
@@ -406,14 +377,13 @@ export default function InvoiceDetail() {
       {!readOnly && invoice.status !== "paid" && !isVoid && !isDraft && (
         <div className="mb-3">
           <button
-            onClick={handleGetPaymentLink}
-            disabled={gettingLink}
+            onClick={handleCopyLink}
             className={`${btnBig} btn-glass-primary`}
           >
-            {gettingLink ? "Creating link..." : "Get Stripe payment link"}
+            Copy invoice link
           </button>
-          {paymentLinkError && (
-            <p className="text-red-500 text-xs mt-2">{paymentLinkError}</p>
+          {linkNote && (
+            <p role="status" className="text-body text-xs mt-2 break-all">{linkNote}</p>
           )}
         </div>
       )}
@@ -423,7 +393,7 @@ export default function InvoiceDetail() {
           disabled={isPaid}
           className={`${btnBig} btn-glass-success mb-6`}
         >
-          {isPaid ? "Paid in full" : "Receive payment"}
+          {isPaid ? "Paid in full" : "Record payment"}
         </button>
       )}
 
@@ -467,9 +437,12 @@ export default function InvoiceDetail() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between mt-5 opacity-55">
-        <span className="text-xs font-semibold text-gray-700">Send as an eInvoice</span>
-        <div className="w-9 h-5 rounded-full bg-gray-300 relative">
+      <div className="flex items-center justify-between mt-5">
+        <span className="text-xs font-semibold text-gray-700">
+          Send as an eInvoice
+          <span className="ml-2 rounded-full bg-brand-blue px-2 py-0.5 text-[10px] font-bold text-white">Coming soon</span>
+        </span>
+        <div className="w-9 h-5 rounded-full bg-gray-300 opacity-55 relative">
           <div className="w-4 h-4 rounded-full bg-white absolute top-0.5 left-0.5" />
         </div>
       </div>

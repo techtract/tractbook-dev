@@ -418,9 +418,12 @@ export default function EstimateDetail() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between mt-5 opacity-55">
-        <span className="text-xs font-semibold text-gray-700">Send as an eInvoice</span>
-        <div className="w-9 h-5 rounded-full bg-gray-300 relative">
+      <div className="flex items-center justify-between mt-5">
+        <span className="text-xs font-semibold text-gray-700">
+          Send as an eInvoice
+          <span className="ml-2 rounded-full bg-brand-blue px-2 py-0.5 text-[10px] font-bold text-white">Coming soon</span>
+        </span>
+        <div className="w-9 h-5 rounded-full bg-gray-300 opacity-55 relative">
           <div className="w-4 h-4 rounded-full bg-white absolute top-0.5 left-0.5" />
         </div>
       </div>

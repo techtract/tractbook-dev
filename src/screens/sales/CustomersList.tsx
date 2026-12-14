@@ -68,6 +68,8 @@ export default function CustomersList() {
   const filtered = customers.filter((c) =>
     c.name.toLowerCase().includes(search.toLowerCase())
   )
+  // Nothing to search yet: point a new user at the one thing to do
+  const noCustomersYet = !loading && !error && customers.length === 0
 
   return (
     <div className="h-screen glass-screen flex flex-col max-w-sm tb-wide mx-auto overflow-hidden">
@@ -98,47 +100,50 @@ export default function CustomersList() {
         </button>
       </div>
 
-      <div className="md:flex md:items-center md:justify-between md:gap-4 md:mb-5">
-      <div className="flex gap-2 mb-4 md:mb-0 md:flex-1 md:max-w-md">
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(0) }}
-          placeholder="Search customers..."
-          className="flex-1 border border-gray-300 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-blue-600"
-        />
-      </div>
+      {!noCustomersYet && (
+        <div className="md:flex md:items-center md:justify-between md:gap-4 md:mb-5">
+        <div className="flex gap-2 mb-4 md:mb-0 md:flex-1 md:max-w-md">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(0) }}
+            placeholder="Search customers..."
+            className="flex-1 border border-gray-300 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-blue-600"
+          />
+        </div>
 
-      <div className="flex gap-2 mb-5 md:mb-0">
-        <button
-          onClick={() => navigate("/coming-soon/import-customers")}
-          className="flex-1 btn-glass btn-glass-secondary min-h-11 md:flex-none md:px-6 md:bg-white md:border-gray-200"
-        >
-          Import CSV
-        </button>
-        <button
-          onClick={() => navigate("/customers/new")}
-          className="flex-1 btn-glass btn-glass-primary min-h-11 md:flex-none md:px-6"
-        >
-          + Add customer
-        </button>
-      </div>
-      </div>
+        <div className="flex gap-2 mb-5 md:mb-0">
+          <button
+            onClick={() => navigate("/coming-soon/import-customers")}
+            className="flex-1 btn-glass btn-glass-secondary min-h-11 md:flex-none md:px-6 md:bg-white md:border-gray-200"
+          >
+            Import CSV
+          </button>
+          <button
+            onClick={() => navigate("/customers/new")}
+            className="flex-1 btn-glass btn-glass-primary min-h-11 md:flex-none md:px-6"
+          >
+            + Add customer
+          </button>
+        </div>
+        </div>
+      )}
 
       {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
 
       {loading ? (
         <p className="text-gray-500 text-sm">Loading customers...</p>
+      ) : noCustomersYet ? (
+        <div className="mx-auto max-w-md py-16 text-center">
+          <p className="mb-2 text-lg font-bold text-ink">Add your first customer</p>
+          <p className="mb-5 text-sm text-body">You need a customer before you can create an estimate or invoice.</p>
+          <button onClick={() => navigate("/customers/new")} className="btn-glass btn-glass-primary min-h-11 px-8">
+            + Add your first customer
+          </button>
+        </div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-16">
-          <p className="text-gray-500 text-sm mb-2">
-            {search ? "No customers match your search." : "No customers yet."}
-          </p>
-          {!search && (
-            <p className="text-gray-400 text-xs">
-              Add your first customer to start creating estimates and invoices.
-            </p>
-          )}
+          <p className="text-gray-500 text-sm">No customers match your search.</p>
         </div>
       ) : (
         <>

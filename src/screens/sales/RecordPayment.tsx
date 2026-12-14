@@ -120,19 +120,16 @@ export default function RecordPayment() {
       <p className="text-red-500 text-xs mb-3 min-h-4">{amountError}</p>
 
       <label className="block text-xs font-medium text-gray-500 mb-1">Method</label>
-      <div className="border border-gray-200 rounded-lg mb-3 overflow-hidden">
+      <select
+        aria-label="Method"
+        value={method}
+        onChange={(e) => setMethod(e.target.value)}
+        className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-blue-600 mb-3 min-w-0 bg-white"
+      >
         {METHODS.map((m) => (
-          <button
-            key={m}
-            onClick={() => setMethod(m)}
-            className={`w-full text-left px-4 py-2.5 text-sm border-b border-gray-100 last:border-b-0 ${
-              method === m ? "bg-blue-50 text-blue-700 font-semibold" : "text-gray-700"
-            }`}
-          >
-            {m}
-          </button>
+          <option key={m} value={m}>{m}</option>
         ))}
-      </div>
+      </select>
 
       <label className="block text-xs font-medium text-gray-500 mb-1">Memo / notes <span className="text-gray-400">(optional)</span></label>
       <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Add a note" className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-blue-600 mb-4 min-w-0" />

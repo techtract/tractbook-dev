@@ -105,7 +105,7 @@ export default function ReceivePayment() {
     return (
       <div className="min-h-screen flex flex-col px-6 py-6 max-w-sm mx-auto">
         <div className="flex items-center justify-between mb-8">
-          <span className="text-lg font-bold">Receive a payment</span>
+          <span className="text-lg font-bold">Record a payment</span>
           <button onClick={() => navigate(`/invoices/${id}`)} className="text-2xl text-gray-500">&times;</button>
         </div>
         <div className="flex flex-col items-center text-center pt-10">
@@ -124,7 +124,7 @@ export default function ReceivePayment() {
   return (
     <div className="min-h-screen flex flex-col px-6 py-6 max-w-sm mx-auto overflow-x-hidden">
       <div className="flex items-center justify-between mb-5">
-        <span className="text-lg font-bold">Receive a payment</span>
+        <span className="text-lg font-bold">Record a payment</span>
         <button onClick={() => navigate(`/invoices/${id}`)} className="text-2xl text-gray-500">&times;</button>
       </div>
 

@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { beforeStop } from "../_shared/text.ts"
 
 // The AR agent. Two jobs:
 //   scan: find unpaid invoices that need a reminder, and bank deposits that look like an invoice payment.
@@ -118,7 +119,7 @@ Deno.serve(async (req) => {
         <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;color:#111">
           <p style="line-height:1.55">${bodyHtml}</p>
           <p><a href="${viewUrl}" style="display:inline-block;background:#0d44da;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600">View invoice</a></p>
-          <p style="font-size:12px;color:#6b7280">Reply to this email to reach ${esc(businessName)}.</p>
+          <p style="font-size:12px;color:#6b7280">Reply to this email to reach ${esc(beforeStop(businessName))}.</p>
           <p style="font-size:12px;color:#9ca3af">Sent with Tractbook</p>
         </div>`
 

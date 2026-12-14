@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { beforeStop } from "../_shared/text.ts"
 import { canTakeCards } from "../_shared/cardPayments.ts"
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY")!
@@ -97,7 +98,7 @@ Deno.serve(async (req) => {
           ${dueLine}
         </div>
         <p><a href="${viewUrl}" style="display:inline-block;background:#0d44da;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600">${buttonText}</a></p>
-        <p style="font-size:12px;color:#6b7280">${helpText} Reply to this email to reach ${esc(businessName)}.</p>
+        <p style="font-size:12px;color:#6b7280">${helpText} Reply to this email to reach ${esc(beforeStop(businessName))}.</p>
         <p style="font-size:12px;color:#9ca3af">Sent with Tractbook</p>
       </div>`
 

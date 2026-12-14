@@ -1,5 +1,6 @@
 ﻿import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import Stripe from "https://esm.sh/stripe@14.25.0?target=deno"
+import { beforeStop } from "../_shared/text.ts"
 
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, {
   apiVersion: "2023-10-16",
@@ -58,7 +59,7 @@ async function sendReceipt(db: any, invoiceId: string, paymentIntentId: string, 
             <p style="margin:0">${left > 0 ? `Balance remaining: <strong>$${left.toFixed(2)}</strong>` : "This invoice is now <strong>paid in full</strong>."}</p>
           </div>
           <p><a href="${viewUrl}" style="display:inline-block;background:#0d44da;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600">View invoice</a></p>
-          <p style="font-size:12px;color:#6b7280">Keep this email as your receipt. Reply to reach ${esc(businessName)}.</p>
+          <p style="font-size:12px;color:#6b7280">Keep this email as your receipt. Reply to reach ${esc(beforeStop(businessName))}.</p>
           <p style="font-size:12px;color:#9ca3af">Sent with Tractbook</p>
         </div>`)
       if (r.ok) {

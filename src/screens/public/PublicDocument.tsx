@@ -135,7 +135,7 @@ export default function PublicDocument() {
           )}
           {state === "declined" && (
             <div className="rounded-xl bg-gray-100 border border-gray-200 text-gray-700 text-sm px-4 py-3">
-              You declined this estimate. If that was a mistake, please contact {businessName}.
+              You declined this estimate. If that was a mistake, please contact {businessName.replace(/\.+\s*$/, "")}.
             </div>
           )}
           {state === "converted" && (
