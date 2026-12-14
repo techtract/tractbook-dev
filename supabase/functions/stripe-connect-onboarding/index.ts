@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { canTakeCards } from "../_shared/cardPayments.ts"
 import Stripe from "https://esm.sh/stripe@14.25.0?target=deno"
 
 const corsHeaders = {
@@ -85,13 +86,26 @@ Deno.serve(async (req) => {
 
     let accountId = business.stripe_account_id
 
+    // Without card_payments, Stripe refuses every charge on the business's account
+    const cardPayments = { merchant: { capabilities: { card_payments: { requested: true } } } }
+    const stripeV2 = (path: string, body: unknown) =>
+      fetch(`https://api.stripe.com/v2/core/accounts${path}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${Deno.env.get("STRIPE_SECRET_KEY")!}`,
+          "Content-Type": "application/json",
+          "Stripe-Version": "2026-08-26.preview",
+        },
+        body: JSON.stringify(body),
+      })
+
     // "status" only looks: it never creates an account or a link
     if (action === "status") {
       let ready: boolean | null = null
       if (accountId) {
         try {
           const account = await stripe.accounts.retrieve(accountId)
-          ready = !!account.charges_enabled
+          ready = account.capabilities?.card_payments === "active"
           await supabaseAdmin.from("businesses").update({ stripe_charges_enabled: ready }).eq("id", businessId)
         } catch (err) {
           console.log("Could not read the Stripe account:", String(err))
@@ -103,27 +117,20 @@ Deno.serve(async (req) => {
     }
 
     if (!accountId) {
-      const v2Res = await fetch("https://api.stripe.com/v2/core/accounts", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${Deno.env.get("STRIPE_SECRET_KEY")!}`,
-          "Content-Type": "application/json",
-          "Stripe-Version": "2026-08-26.preview",
+      const v2Res = await stripeV2("", {
+        contact_email: userData.user.email || undefined,
+        display_name: business.name,
+        dashboard: "express",
+        identity: {
+          country: (business.country || "CA").toLowerCase(),
         },
-        body: JSON.stringify({
-          contact_email: userData.user.email || undefined,
-          dashboard: "express",
-          identity: {
-            country: (business.country || "CA").toLowerCase(),
+        defaults: {
+          responsibilities: {
+            losses_collector: "stripe",
+            fees_collector: "stripe",
           },
-          defaults: {
-            responsibilities: {
-              losses_collector: "stripe",
-              fees_collector: "stripe",
-            },
-          },
-          configuration: { merchant: {} },
-        }),
+        },
+        configuration: cardPayments,
       })
 
       const v2Body = await v2Res.json()
@@ -141,6 +148,18 @@ Deno.serve(async (req) => {
         .from("businesses")
         .update({ stripe_account_id: accountId })
         .eq("id", businessId)
+    } else if (!await canTakeCards(accountId)) {
+      // Accounts created before card payments were requested still need it
+      const updateRes = await stripeV2(`/${accountId}`, {
+        display_name: business.name,
+        configuration: cardPayments,
+      })
+      if (!updateRes.ok) {
+        return new Response(
+          JSON.stringify({ error: "Stripe couldn't turn on card payments", stripeError: await updateRes.json() }),
+          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        )
+      }
     }
 
     const origin = req.headers.get("origin") || "https://start.tractbook.com"

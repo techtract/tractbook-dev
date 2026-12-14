@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { canTakeCards } from "../_shared/cardPayments.ts"
 
 // Public (no login) read of ONE document by its random share token.
 // Deploy with --no-verify-jwt. Returns only what the printable page needs.
@@ -64,7 +65,7 @@ Deno.serve(async (req) => {
     let canPayOnline = false
     if (isInvoice) {
       const { data: s } = await admin.from("businesses").select("stripe_account_id").eq("id", doc.business_id).maybeSingle()
-      canPayOnline = !!s?.stripe_account_id && doc.status !== "paid" && doc.status !== "void"
+      canPayOnline = doc.status !== "paid" && doc.status !== "void" && await canTakeCards(s?.stripe_account_id)
     }
 
     // Estimates: where does the customer stand? Valid-until passed (whole day counts) means expired.

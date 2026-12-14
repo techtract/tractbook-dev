@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { canTakeCards } from "../_shared/cardPayments.ts"
 import Stripe from "https://esm.sh/stripe@14.25.0?target=deno"
 
 // Public (no login) "Pay now": a customer opens the invoice link and pays the balance by card.
@@ -165,7 +166,7 @@ Deno.serve(async (req) => {
     if (balance <= 0) return json({ error: "Nothing is owed on this invoice." }, 400)
 
     const { data: biz } = await db.from("businesses").select("name, stripe_account_id").eq("id", inv.business_id).maybeSingle()
-    if (!biz?.stripe_account_id) return json({ error: "Online payment is not available for this business yet." }, 400)
+    if (!await canTakeCards(biz?.stripe_account_id)) return json({ error: "Online payment is not available for this business yet." }, 400)
 
     const back = `${APP_BASE_URL}/view/invoice/${token}`
     const checkoutParams = {
@@ -173,7 +174,7 @@ Deno.serve(async (req) => {
         line_items: [{
           price_data: {
             currency: (inv.currency || "CAD").toLowerCase(),
-            product_data: { name: `Invoice ${inv.invoice_number}${biz.name ? ` from ${biz.name}` : ""}` },
+            product_data: { name: `Invoice ${inv.invoice_number}${biz!.name ? ` from ${biz!.name}` : ""}` },
             unit_amount: balance,
           },
           quantity: 1,
@@ -182,7 +183,7 @@ Deno.serve(async (req) => {
         success_url: `${back}?paid=1`,
         cancel_url: back,
     }
-    const session = await createCheckoutSession(checkoutParams, biz.stripe_account_id)
+    const session = await createCheckoutSession(checkoutParams, biz!.stripe_account_id)
     await db.from("invoices").update({ stripe_checkout_session_id: session.id }).eq("id", inv.id)
     return json({ url: session.url })
   } catch (err) {

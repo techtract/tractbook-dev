@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { canTakeCards } from "../_shared/cardPayments.ts"
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY")!
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!
@@ -67,7 +68,7 @@ Deno.serve(async (req) => {
       .eq("id", doc.business_id)
       .maybeSingle()
     const businessName = business?.name || "Your supplier"
-    const canPayOnline = isInvoice && !!business?.stripe_account_id && doc.status !== "paid"
+    const canPayOnline = isInvoice && doc.status !== "paid" && await canTakeCards(business?.stripe_account_id)
 
     const viewUrl = `${APP_BASE_URL}/view/${type}/${doc.share_token}`
     const label = isInvoice ? "invoice" : "estimate"

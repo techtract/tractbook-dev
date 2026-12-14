@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { canTakeCards } from "../_shared/cardPayments.ts"
 import Stripe from "https://esm.sh/stripe@14.25.0?target=deno"
 
 const corsHeaders = {
@@ -111,6 +112,13 @@ Deno.serve(async (req) => {
     if (!business?.stripe_account_id) {
       return new Response(
         JSON.stringify({ error: "This business hasn't connected Stripe yet. Go to Business details to connect." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      )
+    }
+
+    if (!await canTakeCards(business.stripe_account_id)) {
+      return new Response(
+        JSON.stringify({ error: "Card payments aren't switched on yet. Go to Sales, Payments and finish your Stripe setup." }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       )
     }
