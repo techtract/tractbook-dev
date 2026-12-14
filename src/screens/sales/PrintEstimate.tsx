@@ -62,7 +62,7 @@ export default function PrintEstimate({ data }: { data?: PrintEstimateData } = {
   }
 
   // The browser uses the page title as the file name when saving a PDF
-  const fileTitle = estimate ? ["Estimate " + estimate.estimate_number, business?.name?.replace(/\.+\s*$/, "")].filter(Boolean).join(" - ") : null
+  const fileTitle = estimate ? ["Estimate " + estimate.estimate_number, customer?.name?.replace(/\.+\s*$/, "")].filter(Boolean).join(" - ") : null
   useEffect(() => {
     if (!fileTitle) return
     const before = document.title

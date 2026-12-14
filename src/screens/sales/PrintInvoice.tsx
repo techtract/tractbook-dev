@@ -62,7 +62,7 @@ export default function PrintInvoice({ data }: { data?: PrintInvoiceData } = {})
     setPaidTotal(sum)
   }
   // The browser uses the page title as the file name when saving a PDF
-  const fileTitle = invoice ? ["Invoice " + invoice.invoice_number, business?.name?.replace(/\.+\s*$/, "")].filter(Boolean).join(" - ") : null
+  const fileTitle = invoice ? ["Invoice " + invoice.invoice_number, customer?.name?.replace(/\.+\s*$/, "")].filter(Boolean).join(" - ") : null
   useEffect(() => {
     if (!fileTitle) return
     const before = document.title
