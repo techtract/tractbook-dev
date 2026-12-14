@@ -24,7 +24,19 @@ const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, {
 
 // Customers pay in the invoice currency (CAD), not a converted local currency with a conversion fee.
 // If this Stripe API version rejects the flag, retry without it so payments never break.
-async function createCheckoutSession(params: any, stripeAccount: string) {
+async function createCheckoutSession(params: any, stripeAccount: string, businessName: string) {
+  // The heading on Stripe's page should name the business being paid. This needs a newer API
+  // version, so if Stripe refuses it, carry on without it.
+  if (businessName) {
+    try {
+      return await stripe.checkout.sessions.create(
+        { ...params, adaptive_pricing: { enabled: false }, branding_settings: { display_name: businessName } },
+        { stripeAccount, apiVersion: "2025-09-30.clover" } as any,
+      )
+    } catch (e) {
+      console.log("checkout with business name failed; using the standard page:", String(e))
+    }
+  }
   try {
     return await stripe.checkout.sessions.create({ ...params, adaptive_pricing: { enabled: false } }, { stripeAccount })
   } catch (e) {
@@ -184,7 +196,7 @@ Deno.serve(async (req) => {
         success_url: `${back}?paid=1`,
         cancel_url: back,
     }
-    const session = await createCheckoutSession(checkoutParams, biz!.stripe_account_id)
+    const session = await createCheckoutSession(checkoutParams, biz!.stripe_account_id, biz!.name || "")
     await db.from("invoices").update({ stripe_checkout_session_id: session.id }).eq("id", inv.id)
     return json({ url: session.url })
   } catch (err) {

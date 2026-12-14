@@ -39,8 +39,6 @@ export default function EstimateDetail() {
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
   const [estimate, setEstimate] = useState<any>(null)
   const [customerName, setCustomerName] = useState("")
   const [lineItems, setLineItems] = useState<LineItemRow[]>([])
@@ -130,27 +128,6 @@ export default function EstimateDetail() {
     setNoteText("")
     setShowNoteInput(false)
     setSavingNote(false)
-    loadEstimate()
-  }
-
-  async function handleMarkSent() {
-    if (!id || !estimate) return
-    setActionError(null)
-    setNotice(null)
-    // Only a draft changes status. Anything further along keeps its status; we just record the send date.
-    const update: Record<string, unknown> = { sent_at: new Date().toISOString() }
-    if (estimate.status === "draft") update.status = "sent"
-    const { data: updated, error: updError } = await supabase
-      .from("estimates")
-      .update(update)
-      .eq("id", id)
-      .select("id")
-    if (updError || !updated || updated.length === 0) {
-      setActionError(updError?.message || "Could not mark this estimate as sent. Please try again.")
-      return
-    }
-    await logActivity("Sent", "Marked as sent")
-    setNotice("Marked as sent.")
     loadEstimate()
   }
 
@@ -324,17 +301,13 @@ export default function EstimateDetail() {
           {estimate.sent_at ? `Last sent: ${new Date(estimate.sent_at).toLocaleDateString()}` : "Last sent: Never"}
         </p>
         {!readOnly && !isConverted && !isDeclined && <div className="flex gap-2 mt-1">
-          {isDraft && (
-            <button onClick={handleMarkSent} className={`${btnSoft} flex-1`}>
-              Mark as sent
-            </button>
-          )}
+          <button onClick={() => window.open(`/estimates/${id}/print`, "_blank")} className={`${btnSoft} flex-1`}>
+            Preview
+          </button>
           <button onClick={() => navigate(`/estimates/${id}/send`)} className={`${btnPrimary} flex-1`}>
             Send estimate
           </button>
         </div>}
-        {actionError && <p className="text-red-500 text-xs mt-2">{actionError}</p>}
-        {notice && <p className="text-green-700 text-xs mt-2">{notice}</p>}
       </StepCard>
 
       <StepCard>

@@ -56,6 +56,16 @@ Deno.serve(async (req) => {
       .maybeSingle()
     if (docError || !doc) return json({ error: `${isInvoice ? "Invoice" : "Estimate"} not found` }, 404)
 
+    // An accountant reviews the books; they don't send documents to the business's customers.
+    const { data: membership } = await supabaseUser
+      .from("business_members")
+      .select("role")
+      .eq("business_id", doc.business_id)
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .maybeSingle()
+    if (!membership || membership.role === "accountant") return json({ error: "Your access is read only." }, 403)
+
     if (doc.status === "void") return json({ error: "A void invoice cannot be sent." }, 400)
 
     const customer = Array.isArray(doc.customers) ? doc.customers[0] : doc.customers

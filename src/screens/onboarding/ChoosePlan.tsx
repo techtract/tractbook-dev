@@ -21,6 +21,13 @@ export default function ChoosePlan() {
   const navigate = useNavigate()
   const location = useLocation()
   const [trialEnds, setTrialEnds] = useState<string | null>(null)
+  const [opening, setOpening] = useState(false)
+
+  useEffect(() => {
+    if (!opening) return
+    const timer = setTimeout(() => navigate("/dashboard", { state: location.state }), 800)
+    return () => clearTimeout(timer)
+  }, [opening, navigate, location.state])
 
   // The trial is created by the database along with the business; this screen only reads the end date.
   // If it can't be read, the screen still works and just leaves the date out.
@@ -41,6 +48,15 @@ export default function ChoosePlan() {
       active = false
     }
   }, [location.state])
+
+  if (opening) {
+    return (
+      <div role="status" className="tb-auth min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <span aria-hidden className="w-10 h-10 rounded-full border-4 border-gray-300 border-t-blue-600 animate-spin" />
+        <p className="text-sm text-gray-500">Setting up your dashboard...</p>
+      </div>
+    )
+  }
 
   return (
     <div className="tb-auth min-h-screen flex flex-col justify-center px-6 py-10 max-w-sm mx-auto">
@@ -66,7 +82,7 @@ export default function ChoosePlan() {
 
       <button
         type="button"
-        onClick={() => navigate("/dashboard", { state: location.state })}
+        onClick={() => setOpening(true)}
         className="w-full btn-glass btn-glass-primary"
       >
         Start free trial

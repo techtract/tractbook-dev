@@ -30,7 +30,7 @@ describe("plan screen", () => {
     expect(screen.getByText("$19")).toBeInTheDocument()
     expect(await screen.findByText(/runs until January 12, 2027/)).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole("button", { name: "Start free trial" }))
-    expect(screen.getByText("Dashboard here")).toBeInTheDocument()
+    expect(await screen.findByText("Dashboard here", {}, { timeout: 3000 })).toBeInTheDocument()
   })
 
   it("still works when the trial can't be read", async () => {

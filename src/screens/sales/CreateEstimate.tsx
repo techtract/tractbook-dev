@@ -426,25 +426,18 @@ export default function CreateEstimate() {
         </div>
       )}
 
-      {logoUrl ? (
+      {logoUrl && (
         <div className="border border-gray-200 rounded-xl p-3 mb-1">
           <img src={logoUrl} alt="Business logo" className="h-12 max-w-[60%] object-contain" />
         </div>
-      ) : (
-        <button onClick={() => navigate("/business")} className="w-full border border-dashed border-gray-300 rounded-xl py-4 text-center mb-1">
-          <span className="text-blue-700 text-sm font-semibold">+ Add logo</span>
-          <p className="text-gray-400 text-xs mt-0.5">Set it once in Business details</p>
-        </button>
       )}
 
       <div className="mb-5">
         <p className="text-sm font-semibold text-gray-900">
           {businessName || "Your business"}
         </p>
-        <p className="text-xs text-gray-500 mb-1">{locationLabel}</p>
-        <button onClick={() => navigate("/business")} className="text-blue-700 text-xs font-semibold">
-          Edit business address and contact details
-        </button>
+        <p className="text-xs text-gray-500">{locationLabel}</p>
+        <p className="text-xs text-gray-400">Your logo and business details are changed under Business.</p>
       </div>
 
       <div className="border border-gray-200 rounded-xl p-4 mb-4">

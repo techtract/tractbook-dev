@@ -179,26 +179,6 @@ export default function InviteAccountant() {
           </div>
         </label>
 
-        <label
-          className={`block border rounded-lg p-3 cursor-pointer ${
-            choice === "self" ? "border-blue-600 bg-blue-50" : "border-gray-200"
-          }`}
-        >
-          <div className="flex items-start gap-2">
-            <input
-              type="radio"
-              name="accountant-choice"
-              checked={choice === "self"}
-              onChange={() => update({ accountantChoice: "self" })}
-              className="mt-1"
-            />
-            <div>
-              <p className="font-medium text-sm">I am the accountant</p>
-              <p className="text-xs text-gray-500">You'll be setting up this workspace for a client.</p>
-            </div>
-          </div>
-        </label>
-
         {error && <p className="text-red-500 text-sm">{error}</p>}
 
         <div className="flex gap-3 pt-2">

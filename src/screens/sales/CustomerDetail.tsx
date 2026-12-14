@@ -3,10 +3,12 @@ import { useNavigate, useParams } from "react-router-dom"
 import { supabase } from "../../lib/supabase"
 import { EMPTY_CUSTOMER, fromRow, suggestedName, toRow, type CustomerValues } from "../../lib/customerForm"
 import CustomerForm from "./CustomerForm"
+import { useReadOnly } from "../../hooks/useReadOnly"
 
 export default function CustomerDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const readOnly = useReadOnly()
 
   const [loading, setLoading] = useState(true)
   // null: the name follows the contact details; text: the name is kept as it is
@@ -121,21 +123,23 @@ export default function CustomerDetail() {
 
       {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
 
-      <button
-        onClick={handleSave}
-        disabled={!canSubmit}
-        className="w-full mb-3 btn-glass btn-glass-primary"
-      >
-        {saving ? "Saving..." : "Save"}
-      </button>
+      {!readOnly && <>
+        <button
+          onClick={handleSave}
+          disabled={!canSubmit}
+          className="w-full mb-3 btn-glass btn-glass-primary"
+        >
+          {saving ? "Saving..." : "Save"}
+        </button>
 
-      <button
-        onClick={handleDelete}
-        disabled={deleting}
-        className="w-full text-red-600 text-sm font-semibold py-2"
-      >
-        {deleting ? "Deleting..." : "Delete customer"}
-      </button>
+        <button
+          onClick={handleDelete}
+          disabled={deleting}
+          className="w-full text-red-600 text-sm font-semibold py-2"
+        >
+          {deleting ? "Deleting..." : "Delete customer"}
+        </button>
+      </>}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { useReadOnly } from "../../hooks/useReadOnly"
 import AppHeader from "../../components/AppHeader"
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
@@ -16,6 +17,7 @@ const SEARCH_FROM = 5
 
 export default function CustomersList() {
   const navigate = useNavigate()
+  const readOnly = useReadOnly()
   const [customers, setCustomers] = useState<Customer[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(0)
@@ -113,7 +115,7 @@ export default function CustomersList() {
           <p className="text-sm text-body">Send an estimate or invoice, and get paid.</p>
         </div>
 
-        <div className="flex gap-2 mb-5 md:mb-0">
+        {!readOnly && <div className="flex gap-2 mb-5 md:mb-0">
           <button
             onClick={() => navigate("/coming-soon/import-customers")}
             className="flex-1 btn-glass btn-glass-secondary min-h-11 md:flex-none md:px-6 md:bg-white md:border-gray-200"
@@ -126,7 +128,7 @@ export default function CustomersList() {
           >
             + Add customer
           </button>
-        </div>
+        </div>}
         </div>
         {showSearch && (
           <input

@@ -9,6 +9,9 @@ const BLOCKED = [
   /^\/business$/,
   /^\/ocr\/scan$/,
   /^\/ocr\/review$/,
+  /^\/banking\/import$/,
+  /^\/agents$/,
+  /^\/billing$/,
 ]
 
 export function isBlockedForAccountant(pathname: string): boolean {

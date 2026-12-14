@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom"
 import { Wordmark } from "./ui/Wordmark"
 import TrialNotice from "./billing/TrialNotice"
 import { useAccount } from "../hooks/useAccount"
+import { isBlockedForAccountant } from "../lib/accountantAccess"
 import { useCanSetUpPayments } from "../hooks/useCanSetUpPayments"
 
 // The frame around every signed-in screen.
@@ -163,6 +164,8 @@ export default function AppFrame({ children }: { children: ReactNode }) {
   }
 
   const go = (path: string) => navigate(path)
+  // An accountant only sees the places they can open
+  const allowed = (i: NavItem) => acct.role !== "accountant" || !isBlockedForAccountant(i.path)
 
   return (
     <div className="app-frame md:h-screen md:w-full md:flex md:flex-col">
@@ -219,7 +222,7 @@ export default function AppFrame({ children }: { children: ReactNode }) {
                 </button>
                 {isOpen && (
                   <div id={id} className="mt-0.5 flex flex-col gap-0.5">
-                    {g.items.map((i) => <NavButton key={i.path} item={i} pathname={pathname} indent onGo={go} />)}
+                    {g.items.filter(allowed).map((i) => <NavButton key={i.path} item={i} pathname={pathname} indent onGo={go} />)}
                   </div>
                 )}
               </div>
@@ -227,7 +230,7 @@ export default function AppFrame({ children }: { children: ReactNode }) {
           })}
 
           <div className="mt-3 border-t border-white/15 pt-3 flex flex-col gap-0.5">
-            {BOTTOM_ITEMS.map((i) => <NavButton key={i.path} item={i} pathname={pathname} onGo={go} />)}
+            {BOTTOM_ITEMS.filter(allowed).map((i) => <NavButton key={i.path} item={i} pathname={pathname} onGo={go} />)}
           </div>
 
           {showPaymentsPromo && pathname !== "/payments" && (

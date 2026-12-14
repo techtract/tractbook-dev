@@ -128,6 +128,10 @@ export default function CreateInvoice() {
     }
   }, [id])
 
+  // The total as last saved, so a price change can be recorded
+  const [savedPrice, setSavedPrice] = useState<{ total: number; fromEstimate: boolean } | null>(null)
+  const [priceReason, setPriceReason] = useState("")
+
   async function loadCustomersAndBusiness() {
     const { data: userData } = await supabase.auth.getUser()
     if (!userData.user) return
@@ -196,6 +200,7 @@ export default function CreateInvoice() {
       return
     }
 
+    setSavedPrice({ total: Number(inv.total), fromEstimate: !!inv.converted_from_estimate_id })
     setInvoiceNumber(inv.invoice_number)
     setSummary(inv.summary || "")
     setInvoiceDate(inv.invoice_date)
@@ -226,6 +231,7 @@ export default function CreateInvoice() {
         unitPrice: String(row.unit_price),
         taxOption: row.tax_rate > 0 ? "custom" : "none",
         customTaxRate: String(row.tax_rate),
+        sourceExpenseId: row.source_expense_id || undefined,
       }))
       setItems(mapped)
     }
@@ -283,7 +289,11 @@ export default function CreateInvoice() {
   const taxTotal = items.reduce((sum, it) => sum + lineTax(it), 0)
   const total = subtotal + taxTotal
 
+  const priceChanged = !!savedPrice && Math.abs(total - savedPrice.total) >= 0.005
+  const needsReason = priceChanged && !!savedPrice?.fromEstimate
+
   const canSubmit =
+    (!needsReason || priceReason.trim().length > 0) &&
     !!businessId &&
     !!selectedCustomer &&
     items.some((it) => it.itemName.trim().length > 0) &&
@@ -297,7 +307,7 @@ export default function CreateInvoice() {
     setError(null)
 
     if (isEditing && id) {
-      const { error: updateError } = await supabase
+      const { data: updated, error: updateError } = await supabase
         .from("invoices")
         .update({
           customer_id: selectedCustomer.id,
@@ -313,15 +323,22 @@ export default function CreateInvoice() {
           notes: notes.trim() || null,
         })
         .eq("id", id)
+        .select("id")
 
-      if (updateError) {
-        setError(updateError.message)
+      if (updateError || !updated || updated.length === 0) {
+        setError(updateError?.message || "Your changes were not saved. Please try again.")
         savingRef.current = false
         setSaving(false)
         return
       }
 
-      await supabase.from("invoice_line_items").delete().eq("invoice_id", id)
+      const { error: clearError } = await supabase.from("invoice_line_items").delete().eq("invoice_id", id)
+      if (clearError) {
+        setError(clearError.message)
+        savingRef.current = false
+        setSaving(false)
+        return
+      }
 
       const validItems = items.filter((it) => it.itemName.trim().length > 0)
       const rows = validItems.map((it, index) => ({
@@ -333,10 +350,34 @@ export default function CreateInvoice() {
         tax_rate: effectiveTaxRate(it),
         line_total: lineSubtotal(it) + lineTax(it),
         sort_order: index,
+        source_expense_id: it.sourceExpenseId || null,
       }))
 
       if (rows.length > 0) {
-        await supabase.from("invoice_line_items").insert(rows)
+        const { error: rowsError } = await supabase.from("invoice_line_items").insert(rows)
+        if (rowsError) {
+          setError(`The items were not saved: ${rowsError.message}. Press Save changes again.`)
+          savingRef.current = false
+          setSaving(false)
+          return
+        }
+      }
+
+      if (priceChanged && savedPrice) {
+        const { data: userData } = await supabase.auth.getUser()
+        const reason = priceReason.trim()
+        const { error: logError } = await supabase.from("invoice_activity").insert({
+          invoice_id: id,
+          user_name: userData.user?.email || "Someone",
+          action: "Price changed",
+          detail: `$${savedPrice.total.toFixed(2)} to $${total.toFixed(2)}${reason ? `. Reason: ${reason}` : ""}`,
+        })
+        if (logError) {
+          setError("Saved, but the price change could not be recorded. Press Save changes again.")
+          savingRef.current = false
+          setSaving(false)
+          return
+        }
       }
 
       savingRef.current = false
@@ -438,25 +479,18 @@ export default function CreateInvoice() {
         </div>
       )}
 
-      {logoUrl ? (
+      {logoUrl && (
         <div className="border border-gray-200 rounded-xl p-3 mb-1">
           <img src={logoUrl} alt="Business logo" className="h-12 max-w-[60%] object-contain" />
         </div>
-      ) : (
-        <button onClick={() => navigate("/business")} className="w-full border border-dashed border-gray-300 rounded-xl py-4 text-center mb-1">
-          <span className="text-blue-700 text-sm font-semibold">+ Add logo</span>
-          <p className="text-gray-400 text-xs mt-0.5">Set it once in Business details</p>
-        </button>
       )}
 
       <div className="mb-5">
         <p className="text-sm font-semibold text-gray-900">
           {businessName || "Your business"}
         </p>
-        <p className="text-xs text-gray-500 mb-1">{locationLabel}</p>
-        <button onClick={() => navigate("/business")} className="text-blue-700 text-xs font-semibold">
-          Edit business address and contact details
-        </button>
+        <p className="text-xs text-gray-500">{locationLabel}</p>
+        <p className="text-xs text-gray-400">Your logo and business details are changed under Business.</p>
       </div>
 
       <div className="border border-gray-200 rounded-xl p-4 mb-4">
@@ -668,6 +702,22 @@ export default function CreateInvoice() {
           <span>${total.toFixed(2)} {currency}</span>
         </div>
       </div>
+
+      {needsReason && savedPrice && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4">
+          <p className="text-xs text-amber-800 mb-2">
+            This invoice came from an estimate at <b>${savedPrice.total.toFixed(2)}</b>. Say why the price is changing. It is recorded with your name.
+          </p>
+          <input
+            type="text"
+            aria-label="Reason for the price change"
+            value={priceReason}
+            onChange={(e) => setPriceReason(e.target.value)}
+            placeholder="Reason for the price change"
+            className="w-full min-w-0 border border-amber-200 rounded-lg px-3 py-2 text-sm bg-white outline-none"
+          />
+        </div>
+      )}
 
       <label className="block text-xs font-medium text-gray-500 mb-1">
         Notes &amp; terms <span className="text-gray-400">(optional)</span>

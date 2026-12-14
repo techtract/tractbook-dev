@@ -28,15 +28,8 @@ export default function Industry() {
       <StepProgress current={4} total={7} />
       <h1 className="text-2xl font-bold mb-1">What industry are you in?</h1>
       <p className="text-gray-500 text-sm mb-4">
-        This personalises your invoices, tax settings and Klara AI for your business type.
+        Tell us what you do, so we can shape Tractbook around your business.
       </p>
-
-      <div className="bg-brand-success-soft border border-brand-success-line rounded-lg p-3 mb-6 flex gap-2 text-sm text-brand-success-dark">
-        <span>✨</span>
-        <span>
-          Klara will set up your HST rates, invoice templates and workflow automations based on your business type — no manual configuration needed.
-        </span>
-      </div>
 
       <form onSubmit={handleNext}>
         <div role="radiogroup" aria-label="Industry" className="grid grid-cols-2 gap-3 mb-8">

@@ -28,7 +28,6 @@ export default function InvoiceDetail() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [markingSent, setMarkingSent] = useState(false)
   const [hasTaxNumber, setHasTaxNumber] = useState(true)
   const [showVoid, setShowVoid] = useState(false)
   const [voidReason, setVoidReason] = useState("")
@@ -111,24 +110,6 @@ export default function InvoiceDetail() {
     setNoteText("")
     setShowNoteInput(false)
     setSavingNote(false)
-    loadInvoice()
-  }
-
-  async function handleMarkSent() {
-    if (!id || markingSent) return
-    setMarkingSent(true)
-    setActionError(null)
-    const { data: updated, error: updError } = await supabase
-      .from("invoices")
-      .update({ status: "sent", sent_at: new Date().toISOString() })
-      .eq("id", id)
-      .select("id")
-    setMarkingSent(false)
-    if (updError || !updated || updated.length === 0) {
-      setActionError(updError?.message || "Could not mark this invoice as sent. Please try again.")
-      return
-    }
-    await logActivity("Sent", "Marked as sent")
     loadInvoice()
   }
 
@@ -334,11 +315,9 @@ export default function InvoiceDetail() {
           {invoice.sent_at ? `Last sent: ${new Date(invoice.sent_at).toLocaleDateString()}` : "Last sent: Never"}
         </p>
         {!readOnly && <div className="flex gap-2 mt-1">
-          {!isSent && !isPaid && !isVoid && (
-            <button onClick={handleMarkSent} disabled={markingSent} className={`${btnSoft} flex-1`}>
-              {markingSent ? "Saving..." : "Mark as sent"}
-            </button>
-          )}
+          <button onClick={() => navigate(`/invoices/${id}/print`)} className={`${btnSoft} flex-1`}>
+            Preview
+          </button>
           {!isVoid && !isPaid && (
             <button onClick={() => navigate(`/invoices/${id}/send`)} className={`${btnPrimary} flex-1`}>
               Send invoice

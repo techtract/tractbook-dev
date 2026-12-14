@@ -3,7 +3,7 @@ import { isBlockedForAccountant } from "./accountantAccess"
 
 describe("accountant access", () => {
   it("blocks screens that create or change things", () => {
-    for (const p of ["/invoices/new", "/estimates/new", "/customers/new", "/invoices/abc/edit", "/invoices/abc/send", "/estimates/abc/payment", "/invoices/abc/payment", "/business", "/ocr/scan", "/ocr/review"]) {
+    for (const p of ["/invoices/new", "/estimates/new", "/customers/new", "/invoices/abc/edit", "/invoices/abc/send", "/estimates/abc/payment", "/invoices/abc/payment", "/business", "/ocr/scan", "/ocr/review", "/banking/import", "/agents", "/billing"]) {
       expect(isBlockedForAccountant(p)).toBe(true)
     }
   })
