@@ -37,6 +37,7 @@ const GROUPS: NavGroup[] = [
   {
     label: "Sales & Get paid",
     items: [
+      { label: "Business", path: "/business" },
       { label: "Customers", path: "/customers" },
       { label: "Estimates", path: "/estimates" },
       { label: "Invoices", path: "/invoices" },

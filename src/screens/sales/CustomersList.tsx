@@ -80,7 +80,8 @@ export default function CustomersList() {
       <div className="flex-1 overflow-y-auto px-6 pt-6 pb-28">
       <AppHeader />
 
-      <div className="flex gap-1 mb-4 border-b border-gray-200">
+      {/* Phones only: from tablet width up the left menu has these links */}
+      <div className="flex gap-1 mb-4 border-b border-gray-200 md:hidden">
         <button
           onClick={() => navigate("/estimates")}
           className="flex-1 text-center py-2 text-sm font-semibold text-gray-500"

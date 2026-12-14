@@ -227,7 +227,8 @@ export default function EstimateDashboard() {
       <div className="flex-1 overflow-y-auto px-6 pt-6 pb-28">
       <AppHeader />
 
-      <div className="flex gap-1 mb-4 border-b border-gray-200">
+      {/* Phones only: from tablet width up the left menu has these links */}
+      <div className="flex gap-1 mb-4 border-b border-gray-200 md:hidden">
         <button className="flex-1 text-center py-2 text-xs font-semibold text-blue-700 border-b-2 border-blue-700">
           Estimates
         </button>
