@@ -12,6 +12,8 @@ interface Customer {
   phone: string | null
 }
 
+const SEARCH_FROM = 5
+
 export default function CustomersList() {
   const navigate = useNavigate()
   const [customers, setCustomers] = useState<Customer[]>([])
@@ -70,6 +72,8 @@ export default function CustomersList() {
   )
   // Nothing to search yet: point a new user at the one thing to do
   const noCustomersYet = !loading && !error && customers.length === 0
+  // A short list needs no search box
+  const showSearch = customers.length > SEARCH_FROM
 
   return (
     <div className="h-screen glass-screen flex flex-col max-w-sm tb-wide mx-auto overflow-hidden">
@@ -101,15 +105,11 @@ export default function CustomersList() {
       </div>
 
       {!noCustomersYet && (
+        <>
         <div className="md:flex md:items-center md:justify-between md:gap-4 md:mb-5">
-        <div className="flex gap-2 mb-4 md:mb-0 md:flex-1 md:max-w-md">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(0) }}
-            placeholder="Search customers..."
-            className="flex-1 border border-gray-300 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-blue-600"
-          />
+        <div className="mb-4 md:mb-0">
+          <h1 className="text-[22px] font-bold md:text-[28px]">Let's work with your customers</h1>
+          <p className="text-sm text-body">Send an estimate or invoice, and get paid.</p>
         </div>
 
         <div className="flex gap-2 mb-5 md:mb-0">
@@ -127,6 +127,17 @@ export default function CustomersList() {
           </button>
         </div>
         </div>
+        {showSearch && (
+          <input
+            type="text"
+            aria-label="Search customers"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(0) }}
+            placeholder="Search customers..."
+            className="w-full md:max-w-md border border-gray-300 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-blue-600 mb-4"
+          />
+        )}
+        </>
       )}
 
       {error && <p className="text-red-500 text-sm mb-4">{error}</p>}

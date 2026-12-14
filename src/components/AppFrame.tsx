@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom"
 import { Wordmark } from "./ui/Wordmark"
 import TrialNotice from "./billing/TrialNotice"
 import { useAccount } from "../hooks/useAccount"
+import { useCanSetUpPayments } from "../hooks/useCanSetUpPayments"
 
 // The frame around every signed-in screen.
 //  - Phones (under 768px): nothing is added. Each screen draws itself, with its own bottom nav.
@@ -130,6 +131,7 @@ export default function AppFrame({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const acct = useAccount()
+  const showPaymentsPromo = useCanSetUpPayments(acct.businessId, acct.role)
 
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
     const stored = readStored() || {}
@@ -227,18 +229,20 @@ export default function AppFrame({ children }: { children: ReactNode }) {
             {BOTTOM_ITEMS.map((i) => <NavButton key={i.path} item={i} pathname={pathname} onGo={go} />)}
           </div>
 
-          <div className={pathname === "/payments" ? "hidden" : "mt-auto pt-4"}>
-            <div className="rounded-xl bg-white/10 border border-white/15 p-3">
-              <p className="text-[12px] text-white/85 leading-snug">Accept credit cards and bank payments</p>
-              <button
-                type="button"
-                onClick={() => navigate("/payments")}
-                className="mt-2 text-[13px] font-semibold text-white underline decoration-[#4fb33f] decoration-2 underline-offset-4"
-              >
-                Set up now
-              </button>
+          {showPaymentsPromo && pathname !== "/payments" && (
+            <div className="mt-auto pt-4">
+              <div className="rounded-xl bg-white/10 border border-white/15 p-3">
+                <p className="text-[12px] text-white/85 leading-snug">Accept credit cards and bank payments</p>
+                <button
+                  type="button"
+                  onClick={() => navigate("/payments")}
+                  className="mt-2 text-[13px] font-semibold text-white underline decoration-[#4fb33f] decoration-2 underline-offset-4"
+                >
+                  Set up now
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </nav>
 
         <main className="app-main md:flex-1 md:min-w-0 md:overflow-y-auto md:p-8">
