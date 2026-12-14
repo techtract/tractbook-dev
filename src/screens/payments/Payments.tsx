@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom"
 import AppHeader from "../../components/AppHeader"
 import BottomNav from "../../components/BottomNav"
 import { useAccount } from "../../hooks/useAccount"
-import { supabase } from "../../lib/supabase"
+import { loadReceivedPayments, type Received } from "../../lib/receivedPayments"
 import { connectState, loadConnectStatus, openConnect, type ConnectState, type ConnectStatus } from "../../lib/connect"
 
 const CARD: Record<ConnectState, { title: string; detail: string; button: string }> = {
@@ -29,19 +29,6 @@ const CARD: Record<ConnectState, { title: string; detail: string; button: string
   },
 }
 
-interface Received {
-  id: string
-  amount: number
-  method: string | null
-  payment_date: string
-  invoices: {
-    id: string
-    invoice_number: string
-    currency: string | null
-    customers: { name: string } | null
-  }
-}
-
 // "2027-01-12" must stay 12 January wherever it is read
 const day = (d: string) =>
   new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" })
@@ -52,6 +39,7 @@ export default function Payments() {
   const canManage = acct.role === "owner" || acct.role === "admin"
   const [status, setStatus] = useState<ConnectStatus | null>(null)
   const [received, setReceived] = useState<Received[] | null>(null)
+  const [listFailed, setListFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -65,19 +53,21 @@ export default function Payments() {
     if (canManage) check()
   }, [canManage, check])
 
-  useEffect(() => {
+  const loadList = useCallback(async () => {
     if (!acct.businessId) return
-    supabase
-      .from("payments")
-      .select("id, amount, method, payment_date, invoices!inner(id, invoice_number, currency, business_id, customers(name))")
-      .eq("invoices.business_id", acct.businessId)
-      .order("payment_date", { ascending: false })
-      .limit(50)
-      .then(({ data, error: readError }) => {
-        if (readError) console.error("Payments: could not load payments", readError)
-        setReceived(readError ? null : ((data || []) as unknown as Received[]))
-      })
+    setListFailed(false)
+    setReceived(null)
+    try {
+      setReceived(await loadReceivedPayments(acct.businessId))
+    } catch (problem) {
+      console.error("Payments: could not load payments", problem)
+      setListFailed(true)
+    }
   }, [acct.businessId])
+
+  useEffect(() => {
+    loadList()
+  }, [loadList])
 
   async function go() {
     setBusy(true)
@@ -119,7 +109,14 @@ export default function Payments() {
         </section>
 
         <h2 className="font-semibold text-lg mb-3">Invoice payments received</h2>
-        {received === null ? (
+        {listFailed ? (
+          <p role="alert" className="text-sm text-[#b3312c]">
+            We couldn't load your payments.{" "}
+            <button type="button" onClick={loadList} className="font-semibold text-brand-blue">
+              Try again
+            </button>
+          </p>
+        ) : received === null ? (
           <p className="text-sm text-body">Loading payments...</p>
         ) : received.length === 0 ? (
           <p className="text-sm text-body">No payments yet. They appear here when an invoice is paid.</p>
@@ -129,20 +126,20 @@ export default function Payments() {
               <li key={p.id}>
                 <button
                   type="button"
-                  onClick={() => navigate(`/invoices/${p.invoices.id}`)}
+                  onClick={() => navigate(`/invoices/${p.invoice.id}`)}
                   className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left"
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold text-ink truncate">
-                      {p.invoices.customers?.name || "Customer"}
+                      {p.invoice.customers?.name || "Customer"}
                     </span>
                     <span className="block text-xs text-body">
-                      {p.invoices.invoice_number} &middot; {day(p.payment_date)}
+                      {p.invoice.invoice_number} &middot; {day(p.payment_date)}
                       {p.method ? ` · ${p.method.replace(/_/g, " ")}` : ""}
                     </span>
                   </span>
                   <span className="text-sm font-semibold text-ink whitespace-nowrap">
-                    ${Number(p.amount).toFixed(2)} {p.invoices.currency || "CAD"}
+                    ${Number(p.amount).toFixed(2)} {p.invoice.currency || "CAD"}
                   </span>
                 </button>
               </li>
