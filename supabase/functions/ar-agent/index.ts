@@ -98,8 +98,8 @@ Deno.serve(async (req) => {
       if (!reminder_id) return json({ error: "reminder_id is required" }, 400)
       const { data: r } = await db.from("ar_reminders").select("*").eq("id", reminder_id).maybeSingle()
       if (!r) return json({ error: "Reminder not found" }, 404)
-      const { data: allowed } = await userClient.rpc("can_edit_books", { p_business_id: r.business_id })
-      if (allowed !== true) return json({ error: "Only the business owner can send reminders." }, 403)
+      const { data: allowed } = await userClient.rpc("can_work_books", { p_business_id: r.business_id })
+      if (allowed !== true) return json({ error: "Only the business owner or an accountant can send reminders." }, 403)
       if (r.status !== "pending") return json({ error: "This reminder was already handled." }, 400)
 
       const { data: inv } = await db.from("invoices").select("*, customers(name, email)").eq("id", r.invoice_id).maybeSingle()
@@ -150,8 +150,8 @@ Deno.serve(async (req) => {
 
     // ---------- SCAN ----------
     if (action !== "scan" || !business_id) return json({ error: "action (scan or send) and business_id are required" }, 400)
-    const { data: allowed } = await userClient.rpc("can_edit_books", { p_business_id: business_id })
-    if (allowed !== true) return json({ error: "Only the business owner can run the AR agent." }, 403)
+    const { data: allowed } = await userClient.rpc("can_work_books", { p_business_id: business_id })
+    if (allowed !== true) return json({ error: "Only the business owner or an accountant can run the AR agent." }, 403)
     const { data: on } = await db.from("agent_settings").select("enabled").eq("business_id", business_id).eq("agent_key", "ar").maybeSingle()
     if (!on?.enabled) return json({ error: "The AR agent is switched off. Turn it on first." }, 400)
 

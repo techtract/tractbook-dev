@@ -60,8 +60,8 @@ Deno.serve(async (req) => {
     const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
       global: { headers: { Authorization: authHeader } },
     })
-    const { data: allowed, error: allowErr } = await userClient.rpc("can_edit_books", { p_business_id: business_id })
-    if (allowErr || allowed !== true) return json({ error: "Only the business owner can run Klara." }, 403)
+    const { data: allowed, error: allowErr } = await userClient.rpc("can_work_books", { p_business_id: business_id })
+    if (allowErr || allowed !== true) return json({ error: "Only the business owner or an accountant can run Klara." }, 403)
 
     // 2. From here on, work with the service role (suggestions are written by the backend only).
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!)

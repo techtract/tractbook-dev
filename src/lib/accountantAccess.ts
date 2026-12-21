@@ -1,16 +1,16 @@
-// What an accountant can open. They review the books; they don't create or change sales documents.
+// What an accountant can open. They do the bookkeeping (import statements, journal entries,
+// review and approve) and can use the agents, but they don't create or change sales
+// documents, scan receipts, or touch billing and business settings.
 // This hides the screens; the database rules are what truly protect the data.
 
 const BLOCKED = [
-  /\/new$/,
+  /^\/(customers|estimates|invoices)\/new$/,
   /\/edit$/,
   /\/send$/,
   /\/payment$/,
   /^\/business$/,
   /^\/ocr\/scan$/,
   /^\/ocr\/review$/,
-  /^\/banking\/import$/,
-  /^\/agents$/,
   /^\/billing$/,
 ]
 

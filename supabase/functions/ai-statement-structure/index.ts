@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
     const { data: userData, error: userError } = await supabase.auth.getUser()
     if (userError || !userData?.user) return json({ error: "Not signed in" }, 401)
 
-    const { data: allowed, error: allowError } = await supabase.rpc("can_edit_books", { p_business_id: businessId })
+    const { data: allowed, error: allowError } = await supabase.rpc("can_work_books", { p_business_id: businessId })
     if (allowError || allowed !== true) return json({ error: "Not allowed" }, 403)
 
     const lines: string[] = []
