@@ -68,6 +68,10 @@ import AuditLog from "./screens/accounting/AuditLog";
 import JournalEntryForm from "./screens/accounting/JournalEntryForm";
 import GeneralLedger from "./screens/accounting/GeneralLedger";
 import Reports from "./screens/accounting/Reports";
+import BalanceSheetReport from "./screens/accounting/reports/BalanceSheetReport";
+import IncomeStatementReport from "./screens/accounting/reports/IncomeStatementReport";
+import NotesReport from "./screens/accounting/reports/NotesReport";
+import TrialBalanceReport from "./screens/accounting/reports/TrialBalanceReport";
 import Agents from "./screens/agents/Agents";
 
 function App() {
@@ -151,6 +155,10 @@ function App() {
         <Route path="/accounting/journal-entries/new" element={<JournalEntryForm />} />
         <Route path="/accounting/general-ledger" element={<GeneralLedger />} />
         <Route path="/accounting/reports" element={<Reports />} />
+        <Route path="/accounting/reports/balance-sheet" element={<BalanceSheetReport />} />
+        <Route path="/accounting/reports/income-statement" element={<IncomeStatementReport />} />
+        <Route path="/accounting/reports/notes" element={<NotesReport />} />
+        <Route path="/accounting/reports/trial-balance" element={<TrialBalanceReport />} />
         <Route path="/agents" element={<Agents />} />
        </Route>
       </Route>
