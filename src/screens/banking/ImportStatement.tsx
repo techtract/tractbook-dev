@@ -7,7 +7,7 @@ import { useToast } from "../../components/ui/Toast"
 import ConfirmDialog from "../../components/ui/ConfirmDialog"
 import { downloadText } from "../../lib/ledger"
 import { parseDate } from "../../lib/statementCsv"
-import { cleanStatement, guessCleanLayout, withFixedRows, type CleanLayout, type CleanResult, type CleanTx, type StatementKind } from "../../lib/statementClean"
+import { cleanStatement, guessCleanLayout, withFixedRows, type CleanLayout, type CleanResult, type CleanTx, type StatementKind, computeProof } from "../../lib/statementClean"
 import { applySavedMapping, toSavedMapping, type SavedMapping } from "../../lib/statementMapping"
 import type { AiConfidence } from "../../lib/statementAi"
 import { STATEMENT_BUCKET, mimeFor, setAsidePayload, sha256Hex } from "../../lib/statementImports"
@@ -43,6 +43,21 @@ const QUOTES = [
 const READ_STAGES = ["Opening your file", "Finding the heading row", "Matching the columns", "Checking the first transactions"]
 
 const STAGES = ["Reading your file", "Cleaning your rows", "Checking the totals", "Setting aside anything unclear", "Your file is ready"]
+
+type RowEdit = { date?: string; description?: string; amount?: string }
+
+function editAmount(v: string): number | null {
+  const n = Number(v.replace(/[$,\s]/g, ""))
+  return Number.isFinite(n) && n !== 0 ? Math.round(n * 100) / 100 : null
+}
+
+function editDateOk(v: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) && !!parseDate(v, "ymd")
+}
+
+function editHasProblem(e: RowEdit): boolean {
+  return (e.date !== undefined && !editDateOk(e.date)) || (e.description !== undefined && e.description.trim() === "") || (e.amount !== undefined && editAmount(e.amount) === null)
+}
 
 function money(value: number) {
   return new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(value)
@@ -340,12 +355,46 @@ export default function ImportStatement() {
     setStage(4)
     await sleep(400)
     setResult(cleaned)
+      setEdits({})
+      setEditing(null)
+      setRowSearch("")
+      setRowsShown(200)
     setAcknowledged(false)
     setFixes({})
     setStep("review")
   }
 
-  const finalSet = useMemo(() => (result && layout ? withFixedRows(result, fixes, layout.kind) : null), [result, fixes, layout])
+  const baseSet = useMemo(() => (result && layout ? withFixedRows(result, fixes, layout.kind) : null), [result, fixes, layout])
+  const [edits, setEdits] = useState<Record<number, RowEdit>>({})
+  const [editing, setEditing] = useState<number | null>(null)
+  const [rowSearch, setRowSearch] = useState("")
+  const [rowsShown, setRowsShown] = useState(200)
+  const finalSet = useMemo(() => {
+    if (!baseSet || !layout || !result) return null
+    if (Object.keys(edits).length === 0) return baseSet
+    const txs = baseSet.transactions.map((t) => {
+      const e = edits[t.row]
+      if (!e) return t
+      const date = e.date !== undefined && editDateOk(e.date) ? e.date : t.date
+      const description = e.description !== undefined && e.description.trim() !== "" ? e.description.trim() : t.description
+      const parsed = e.amount !== undefined ? editAmount(e.amount) : null
+      const amount = parsed !== null ? parsed : t.amount
+      const cents = Math.round(Math.abs(amount) * 100)
+      return { ...t, date, description, amount, in: amount > 0 ? cents : 0, out: amount < 0 ? cents : 0 }
+    })
+    return { transactions: txs, proof: computeProof(txs, layout.kind, result.statedOpening, result.statedClosing) }
+  }, [baseSet, edits, layout, result])
+
+  function setEdit(row: number, patch: RowEdit) {
+    setEdits((prev) => ({ ...prev, [row]: { ...prev[row], ...patch } }))
+  }
+  function resetEdit(row: number) {
+    setEdits((prev) => {
+      const next = { ...prev }
+      delete next[row]
+      return next
+    })
+  }
   const importedRows = useMemo(() => finalSet?.transactions ?? NO_ROWS, [finalSet])
   const proof = finalSet?.proof
   const setAsideShown = useMemo(() => {
@@ -355,6 +404,22 @@ export default function ImportStatement() {
   }, [result, importedRows])
   const needLook = setAsideShown.filter((s) => s.needsLook)
   const needsAck = proof?.status === "failed" && !acknowledged
+  const hasBadEdit = Object.values(edits).some(editHasProblem)
+  const changes = useMemo(() => {
+    if (!baseSet || !finalSet) return []
+    return finalSet.transactions.flatMap((t, i) => {
+      const b = baseSet.transactions[i]
+      return b.date !== t.date || b.description !== t.description || b.amount !== t.amount
+        ? [{ row: t.row, from: { date: b.date, description: b.description, amount: b.amount }, to: { date: t.date, description: t.description, amount: t.amount } }]
+        : []
+    })
+  }, [baseSet, finalSet])
+  const changedRows = useMemo(() => new Set(changes.map((c) => c.row)), [changes])
+  const listRows = useMemo(() => {
+    const q = rowSearch.trim().toLowerCase()
+    if (!q) return importedRows
+    return importedRows.filter((t) => t.description.toLowerCase().includes(q) || t.date.includes(q) || String(t.row) === q || Math.abs(t.amount).toFixed(2).includes(q))
+  }, [importedRows, rowSearch])
 
   async function downloadCleaned() {
     if (!result || !layout) return
@@ -491,6 +556,10 @@ export default function ImportStatement() {
 
     // 4. Close the record. The counts are taken from the database.
     await supabase.rpc("complete_bank_import", { p_batch_id: batch.batch_id })
+      if (changes.length > 0) {
+        const logged = await supabase.rpc("record_import_edits", { p_batch_id: batch.batch_id, p_edits: changes })
+        if (logged.error) toast({ tone: "warning", title: "Your edits were imported but not logged", body: logged.error.message })
+      }
 
     if (remember) {
       const saved = toSavedMapping(layout, grid)
@@ -845,7 +914,7 @@ export default function ImportStatement() {
         {step === "review" && result && layout && proof && (
           <>
             <h2 className="mb-1 text-[22px] font-bold">Review before importing</h2>
-            <p className="mb-6 max-w-3xl text-[14px] text-gray-600">Descriptions are copied exactly as they appear in your file. Anything Klara was unsure about is set aside below, so you decide.</p>
+            <p className="mb-6 max-w-3xl text-[14px] text-gray-600">Descriptions are copied exactly as they appear in your file, unless you edit a row below. Anything Klara was unsure about is set aside below, so you decide.</p>
 
             <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className={`${box} p-5`}><div className="text-[14px] text-gray-600">Rows in your file</div><div className="mt-1 text-[34px] font-bold">{result.totalRows}</div></div>
@@ -867,6 +936,7 @@ export default function ImportStatement() {
                   </p>
                 )}
                 <p className="text-[14px] text-gray-700">{proof.message}</p>
+                  {changes.length > 0 && <p className="mt-1 text-[13px] font-semibold text-[#7a5200]">{changes.length} row{changes.length === 1 ? "" : "s"} edited by you. The balance check above was re-run on your edited rows.</p>}
                 {proof.badRows.length > 0 && <p className="mt-1 text-[13px] text-gray-600">First rows where the balance breaks: {proof.badRows.slice(0, 8).join(", ")}.</p>}
                 <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[13px] text-gray-500">
                   <span>Money in {money(proof.moneyIn)}</span><span>Money out {money(proof.moneyOut)}</span>
@@ -926,30 +996,61 @@ export default function ImportStatement() {
             </section>
 
             <section className={`${box} mb-6 overflow-hidden`}>
-              <div className="px-5 pb-2 pt-5">
-                <h3 className="text-[18px] font-bold">Ready to import</h3>
-                <p className="text-[13px] text-gray-600">Showing {Math.min(6, importedRows.length)} of {importedRows.length}. Each row keeps its row number from your file.</p>
+              <div className="flex flex-wrap items-end justify-between gap-3 px-5 pb-2 pt-5">
+                <div>
+                  <h3 className="text-[18px] font-bold">Ready to import ({importedRows.length})</h3>
+                  <p className="max-w-2xl text-[13px] text-gray-600">Every row is listed. Fix a date, description or amount before anything is saved. Your original file is kept exactly as uploaded, and every change is written to the audit log. In the amount, a minus sign means money out.</p>
+                </div>
+                <input value={rowSearch} onChange={(e) => { setRowSearch(e.target.value); setRowsShown(200) }} placeholder="Search rows" aria-label="Search rows" className="h-9 w-48 rounded-md border border-gray-300 px-3 text-[13px]" />
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-[13px]">
-                  <thead>
-                    <tr className="bg-[#f8f9ff] text-left text-[11px] uppercase tracking-wide text-gray-500">
-                      <th className="py-2.5 pl-5 pr-3">Row</th><th className="px-3">Date</th><th className="px-3">Description</th><th className="px-3 text-right">Money out</th><th className="px-3 text-right">Money in</th><th className="py-2.5 pl-3 pr-5 text-right">Balance</th>
+              <div className="max-h-[520px] overflow-auto">
+                <table className="w-full min-w-[820px] text-[13px]">
+                  <thead className="sticky top-0 z-10 bg-[#f8f9ff]">
+                    <tr className="text-left text-[11px] uppercase tracking-wide text-gray-500">
+                      <th className="py-2.5 pl-5 pr-3">Row</th><th className="px-3">Date</th><th className="px-3">Description</th><th className="px-3 text-right">Money out</th><th className="px-3 text-right">Money in</th><th className="px-3 text-right">Balance</th><th className="py-2.5 pl-3 pr-5 text-right">Edit</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {importedRows.slice(0, 6).map((t) => (
-                      <tr key={t.row} className="border-t border-[#e2e8f7]">
-                        <td className="py-3 pl-5 pr-3 text-gray-500">{t.row}</td>
-                        <td className="whitespace-nowrap px-3">{t.date}</td>
-                        <td className="px-3">{t.description}</td>
-                        <td className="px-3 text-right">{t.out > 0 ? (t.out / 100).toFixed(2) : ""}</td>
-                        <td className="px-3 text-right font-semibold text-[#25692A]">{t.in > 0 ? (t.in / 100).toFixed(2) : ""}</td>
-                        <td className="py-3 pl-3 pr-5 text-right">{t.balance === null ? "" : t.balance.toFixed(2)}</td>
-                      </tr>
-                    ))}
+                    {listRows.slice(0, rowsShown).map((t) => {
+                      const e = edits[t.row]
+                      const isEditing = editing === t.row
+                      const changed = changedRows.has(t.row)
+                      const inp = "h-9 rounded-md border px-2 text-[13px]"
+                      return (
+                        <tr key={t.row} className={`border-t border-[#e2e8f7] ${changed ? "bg-[#fffbef]" : ""}`}>
+                          <td className="py-3 pl-5 pr-3 text-gray-500">{t.row}</td>
+                          {isEditing ? (
+                            <>
+                              <td className="px-3 py-2"><input value={e?.date ?? t.date} onChange={(ev) => setEdit(t.row, { date: ev.target.value.trim() })} placeholder="YYYY-MM-DD" aria-label={`Date for row ${t.row}`} className={`${inp} w-32 ${e?.date !== undefined && !editDateOk(e.date) ? "border-red-400" : "border-gray-300"}`} /></td>
+                              <td className="px-3 py-2"><input value={e?.description ?? t.description} onChange={(ev) => setEdit(t.row, { description: ev.target.value })} aria-label={`Description for row ${t.row}`} className={`${inp} w-full min-w-[200px] ${e?.description !== undefined && e.description.trim() === "" ? "border-red-400" : "border-gray-300"}`} /></td>
+                              <td className="px-3 py-2" colSpan={2}><input value={e?.amount ?? t.amount.toFixed(2)} onChange={(ev) => setEdit(t.row, { amount: ev.target.value })} placeholder="-12.50" aria-label={`Amount for row ${t.row}`} className={`${inp} w-full min-w-[110px] text-right ${e?.amount !== undefined && editAmount(e.amount) === null ? "border-red-400" : "border-gray-300"}`} /></td>
+                            </>
+                          ) : (
+                            <>
+                              <td className="whitespace-nowrap px-3">{t.date}</td>
+                              <td className="px-3">{t.description}{changed && <span className="ml-2 rounded-full bg-[#fff3d1] px-2 py-0.5 text-[11px] font-semibold text-[#7a5200]">edited</span>}</td>
+                              <td className="px-3 text-right">{t.out > 0 ? (t.out / 100).toFixed(2) : ""}</td>
+                              <td className="px-3 text-right font-semibold text-[#25692A]">{t.in > 0 ? (t.in / 100).toFixed(2) : ""}</td>
+                            </>
+                          )}
+                          <td className="px-3 text-right">{t.balance === null ? "" : t.balance.toFixed(2)}</td>
+                          <td className="whitespace-nowrap py-2 pl-3 pr-5 text-right">
+                            {isEditing ? (
+                              <button type="button" onClick={() => setEditing(null)} className="font-semibold text-[#25692A]">Done</button>
+                            ) : (
+                              <button type="button" disabled={busy} onClick={() => setEditing(t.row)} className="font-semibold text-[#25692A]">Edit</button>
+                            )}
+                            {(changed || e) && <button type="button" onClick={() => { resetEdit(t.row); if (editing === t.row) setEditing(null) }} className="ml-3 text-gray-500">Reset</button>}
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e2e8f7] px-5 py-3 text-[13px] text-gray-600">
+                <span>Showing {Math.min(rowsShown, listRows.length)} of {listRows.length}{rowSearch.trim() ? " matching" : ""} rows. Totals of all {importedRows.length} rows: money out {money(proof.moneyOut)}, money in {money(proof.moneyIn)}.</span>
+                {listRows.length > rowsShown && <button type="button" onClick={() => setRowsShown((n) => n + 200)} className={outlineBtn}>Show 200 more</button>}
               </div>
             </section>
 
@@ -957,7 +1058,7 @@ export default function ImportStatement() {
               <button type="button" disabled={busy} onClick={() => setStep("map")} className={outlineBtn}>Back</button>
               <div className="flex flex-wrap gap-3">
                 <button type="button" disabled={busy} onClick={downloadCleaned} className={outlineBtn}>Download cleaned Excel</button>
-                <button type="button" disabled={busy || !canImport || importedRows.length === 0 || needsAck} onClick={() => runImport()} className={primaryBtn}>
+                <button type="button" disabled={busy || !canImport || importedRows.length === 0 || needsAck || hasBadEdit} onClick={() => runImport()} className={primaryBtn}>
                   {busy ? "Importing..." : `Import ${importedRows.length} and send to Klara`}
                 </button>
               </div>
