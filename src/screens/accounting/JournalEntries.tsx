@@ -113,7 +113,7 @@ export default function JournalEntries() {
   const load = useCallback(async () => {
     if (!acct.businessId) return
     const [e, l, a] = await Promise.all([
-      supabase.from("journal_entries").select("id, entry_number, entry_date, memo, source, status, void_reason, reclassified_from").eq("business_id", acct.businessId).order("entry_date", { ascending: false }).order("entry_number", { ascending: false }),
+      supabase.from("journal_entries").select("id, entry_number, entry_date, memo, source, status, void_reason, reclassified_from, source_id").eq("business_id", acct.businessId).order("entry_date", { ascending: false }).order("entry_number", { ascending: false }),
       supabase.from("journal_lines").select("id, entry_id, account_id, debit, credit, description, sort_order").eq("business_id", acct.businessId).order("sort_order"),
       supabase.from("chart_of_accounts").select("id, code, name, is_active").eq("business_id", acct.businessId).order("code"),
     ])
@@ -147,6 +147,48 @@ export default function JournalEntries() {
       })
     return () => { cancelled = true }
   }, [openId, canEdit, entries])
+
+  // Statement order: same-day bank entries follow their bank statement, newest first.
+  const [stmtOrder, setStmtOrder] = useState<Map<string, number>>(new Map())
+  useEffect(() => {
+    const biz = acct.businessId
+    if (!biz) return
+    const byRow = new Map<string, string>()
+    for (const e of entries as (Entry & { source_id?: string | null })[]) {
+      if (e.source === "bank" && e.source_id) byRow.set(e.source_id, e.id)
+    }
+    if (byRow.size === 0) { setStmtOrder(new Map()); return }
+    let cancelled = false
+    ;(async () => {
+      type Row = { id: string; source_row: number; posted_date: string; import_batch_id: string | null }
+      const rows: Row[] = []
+      for (let start = 0; ; start += 1000) {
+        const { data, error } = await supabase.from("bank_transactions").select("id, source_row, posted_date, import_batch_id").eq("business_id", biz).not("source_row", "is", null).order("id").range(start, start + 999)
+        if (error) return
+        rows.push(...((data || []) as Row[]))
+        if ((data || []).length < 1000) break
+      }
+      // A statement can list oldest first or newest first, so read its direction from its own dates.
+      const batches = new Map<string, Row[]>()
+      for (const r of rows) {
+        const k = r.import_batch_id || "feed"
+        const list = batches.get(k)
+        if (list) list.push(r)
+        else batches.set(k, [r])
+      }
+      const out = new Map<string, number>()
+      for (const list of batches.values()) {
+        list.sort((a, b) => a.source_row - b.source_row)
+        const oldestFirst = list[0].posted_date <= list[list.length - 1].posted_date
+        for (const r of list) {
+          const entryId = byRow.get(r.id)
+          if (entryId) out.set(entryId, oldestFirst ? r.source_row : -r.source_row)
+        }
+      }
+      if (!cancelled) setStmtOrder(out)
+    })()
+    return () => { cancelled = true }
+  }, [entries, acct.businessId])
 
   useEffect(() => { setPage(0) }, [filter, search, source, accountFilter, from, to, sortKey, sortDir, pageSize])
 
@@ -203,11 +245,16 @@ export default function JournalEntries() {
       else if (sortKey === "entry") r = byNumber(a, b)
       else if (sortKey === "amount") r = (totals.get(a.id) || 0) - (totals.get(b.id) || 0)
       else r = STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
+      if (r === 0 && sortKey === "date") {
+        const ka = stmtOrder.get(a.id)
+        const kb = stmtOrder.get(b.id)
+        if (ka !== undefined && kb !== undefined) r = ka - kb
+      }
       if (r === 0) r = byNumber(a, b)
       return r * dir
     })
     return rows
-  }, [entries, filter, source, from, to, accountFilter, search, sortKey, sortDir, linesByEntry, totals, names])
+  }, [entries, filter, source, from, to, accountFilter, search, sortKey, sortDir, linesByEntry, totals, names, stmtOrder])
 
   const pageRows = paginate(shown, page, pageSize)
   const filtersActive = filter !== "all" || source !== "all" || accountFilter !== "all" || !!from || !!to || !!search.trim()
