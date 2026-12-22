@@ -147,7 +147,7 @@ export default function InvoiceDetail() {
     }
     if (!confirm("Delete this invoice? This cannot be undone.")) return
     setDeleting(true)
-    const { error: delError } = await supabase.from("invoices").delete().eq("id", id)
+    const { error: delError } = await supabase.rpc("delete_draft_invoice", { p_invoice_id: id })
     setDeleting(false)
     if (delError) {
       setError(delError.message)
