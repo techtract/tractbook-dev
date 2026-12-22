@@ -1,6 +1,6 @@
 -- Functions behind accountant access, audit log and statement import (as of 22 Dec 2026)
 -- Taken from the live database. Safe to re-run: every function is CREATE OR REPLACE.
--- Policies are not in this file yet (see the policies query).
+-- Policies are at the end of the file.
 
 -- add_set_aside_row
 CREATE OR REPLACE FUNCTION public.add_set_aside_row(p_set_aside_id uuid, p_date date, p_amount numeric, p_description text)
@@ -883,3 +883,43 @@ end $function$;
 revoke all on function public.record_import_edits(uuid, jsonb) from public, anon;
 grant execute on function public.record_import_edits(uuid, jsonb) to authenticated;
 grant execute on function public.list_audit_log(uuid, text[], date, date, text, integer, integer) to authenticated;
+
+-- ---------------------------------------------------------------
+-- Policies that use can_work_books
+-- ---------------------------------------------------------------
+drop policy if exists "audit logs select owners admins" on public.audit_logs;
+create policy "audit logs select owners admins" on public.audit_logs
+  as permissive for select to authenticated
+  using (can_work_books(business_id));
+
+drop policy if exists "import batches select" on public.bank_import_batches;
+create policy "import batches select" on public.bank_import_batches
+  as permissive for select to authenticated
+  using (can_work_books(business_id));
+
+drop policy if exists "import mappings insert" on public.bank_import_mappings;
+create policy "import mappings insert" on public.bank_import_mappings
+  as permissive for insert to authenticated
+  with check (can_work_books(business_id) and exists (
+    select 1 from public.bank_accounts a
+    where a.id = bank_import_mappings.bank_account_id
+      and a.business_id = bank_import_mappings.business_id));
+
+drop policy if exists "import mappings select" on public.bank_import_mappings;
+create policy "import mappings select" on public.bank_import_mappings
+  as permissive for select to authenticated
+  using (can_work_books(business_id));
+
+drop policy if exists "import mappings update" on public.bank_import_mappings;
+create policy "import mappings update" on public.bank_import_mappings
+  as permissive for update to authenticated
+  using (can_work_books(business_id))
+  with check (can_work_books(business_id) and exists (
+    select 1 from public.bank_accounts a
+    where a.id = bank_import_mappings.bank_account_id
+      and a.business_id = bank_import_mappings.business_id));
+
+drop policy if exists "import set aside select" on public.bank_import_set_aside;
+create policy "import set aside select" on public.bank_import_set_aside
+  as permissive for select to authenticated
+  using (can_work_books(business_id));
