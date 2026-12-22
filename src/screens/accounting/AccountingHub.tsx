@@ -15,6 +15,7 @@ const STEPS: Step[] = [
   { title: "Transactions", detail: "Money in and out, ready to match or categorize", path: "/banking/transactions" },
   { title: "Chart of accounts", detail: "The list of accounts every transaction is sorted into", path: "/accounting/chart-of-accounts" },
   { title: "Journal entries", detail: "Each money event written as debits and credits", path: "/accounting/journal-entries" },
+  { title: "Audit log", detail: "Who voided, deleted or changed what, and why", path: "/accounting/audit-log" },
   { title: "General ledger", detail: "Every entry, grouped by account with a running balance", path: "/accounting/general-ledger" },
   { title: "Reports", detail: "Profit and loss, balance sheet, and tax summaries", path: "/accounting/reports" },
 ]

@@ -70,7 +70,7 @@ const field = "h-10 rounded-xl border border-gray-300 px-3 text-[13px] bg-white"
 export default function JournalEntries() {
   const navigate = useNavigate()
   const acct = useAccount()
-  const canEdit = ["owner", "admin"].includes(acct.role)
+  const canEdit = ["owner", "admin", "accountant"].includes(acct.role)
 
   const [entries, setEntries] = useState<Entry[]>([])
   const [lines, setLines] = useState<Line[]>([])
@@ -132,7 +132,7 @@ export default function JournalEntries() {
     if (!acct.loading) load()
   }, [acct.loading, load])
 
-  // Change history for the entry that is open. Only owners and admins can read the audit log.
+  // Change history for the entry that is open. Owners, admins and accountants can read the audit log.
   useEffect(() => {
     setHistory([])
     if (!openId || !canEdit) return

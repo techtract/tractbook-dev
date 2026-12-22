@@ -53,6 +53,7 @@ const GROUPS: NavGroup[] = [
       { label: "Transactions", path: "/banking/transactions" },
       { label: "Chart of accounts", path: "/accounting/chart-of-accounts" },
       { label: "Journal entries", path: "/accounting/journal-entries" },
+    { label: "Audit log", path: "/accounting/audit-log" },
       { label: "General ledger", path: "/accounting/general-ledger" },
       { label: "Reports", path: "/accounting/reports" },
     ],

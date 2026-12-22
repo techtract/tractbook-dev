@@ -64,6 +64,7 @@ import ImportDetail from "./screens/banking/ImportDetail";
 import AccountingHub from "./screens/accounting/AccountingHub";
 import ChartOfAccounts from "./screens/accounting/ChartOfAccounts";
 import JournalEntries from "./screens/accounting/JournalEntries";
+import AuditLog from "./screens/accounting/AuditLog";
 import JournalEntryForm from "./screens/accounting/JournalEntryForm";
 import GeneralLedger from "./screens/accounting/GeneralLedger";
 import Reports from "./screens/accounting/Reports";
@@ -146,6 +147,7 @@ function App() {
         <Route path="/accounting" element={<AccountingHub />} />
         <Route path="/accounting/chart-of-accounts" element={<ChartOfAccounts />} />
         <Route path="/accounting/journal-entries" element={<JournalEntries />} />
+        <Route path="/accounting/audit-log" element={<AuditLog />} />
         <Route path="/accounting/journal-entries/new" element={<JournalEntryForm />} />
         <Route path="/accounting/general-ledger" element={<GeneralLedger />} />
         <Route path="/accounting/reports" element={<Reports />} />

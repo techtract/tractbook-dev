@@ -50,8 +50,8 @@ export default function JournalEntryForm() {
 
   const input = "h-11 rounded-xl border border-gray-300 bg-white px-3 text-[14px] w-full"
 
-  if (!acct.loading && !["owner", "admin"].includes(acct.role)) {
-    return <div className="px-6 py-6 md:p-0"><p className="text-sm text-gray-500">Only the business owner can write journal entries.</p></div>
+  if (!acct.loading && !["owner", "admin", "accountant"].includes(acct.role)) {
+    return <div className="px-6 py-6 md:p-0"><p className="text-sm text-gray-500">Only the business owner, an admin or an accountant can write journal entries.</p></div>
   }
 
   return (
